@@ -1,1 +1,33 @@
 @import "tailwindcss";
+
+/* Dark theme (default) */
+:root {
+  --app-bg: #0F1115;
+  --text-strong: #E0E2E6;
+  --text-faint: #a1a1aa;
+  --surface: #1A1D23;
+  --surface-alt: #121419;
+  --surface-sunken: #14161C;
+  --surface-raised: #242A36;
+  --border: #3f3f46;
+  --border-soft: #27272a;
+  --border-subtle: rgba(255, 255, 255, 0.05);
+}
+
+/* Light theme override */
+html.light {
+  --app-bg: #F3F4F6;
+  --text-strong: #15171C;
+  --text-faint: #52525b;
+  --surface: #FFFFFF;
+  --surface-alt: #F1F2F4;
+  --surface-sunken: #E7E9EC;
+  --surface-raised: #E2E4E9;
+  --border: #d4d4d8;
+  --border-soft: #e4e4e7;
+  --border-subtle: rgba(0, 0, 0, 0.08);
+}
+
+html, body {
+  background-color: var(--app-bg);
+}

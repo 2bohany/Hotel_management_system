@@ -21,15 +21,32 @@ import {
   Check, 
   TrendingDown, 
   RefreshCw,
-  Printer,
   ChevronRight,
   User,
   MapPin,
   Briefcase,
   Layers,
-  HeartHandshake
+  HeartHandshake,
+  Pencil,
+  Trash2,
+  BarChart3,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { Room, Booking, Invoice, Shift, Withdrawal, Guest, RateType, RoomType } from './types';
+import ShiftOpenModal from './components/ShiftOpenModal';
+import CloseShiftModal from './components/CloseShiftModal';
+import WithdrawalModal from './components/WithdrawalModal';
+import CheckoutModal from './components/CheckoutModal';
+import RoomFormModal from './components/RoomFormModal';
+import DeleteRoomModal from './components/DeleteRoomModal';
+import InvoiceModal from './components/InvoiceModal';
+import ReportsModal from './components/ReportsModal';
+
+// Converts Arabic-Indic (٠-٩) and Persian (۰-۹) digits to Western digits (0-9),
+// so numeric fields work whether the guest types on an Arabic or Latin keyboard.
+const toWesternDigits = (value: string) =>
+  value.replace(/[٠-٩۰-۹]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d) >= 0 ? "٠١٢٣٤٥٦٧٨٩".indexOf(d) : "۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
 
 export default function App() {
   // Global State
@@ -51,10 +68,38 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Theme (dark / light) State, persisted across sessions
+  const [theme, setTheme] = useState<'dark' | 'light'>(
+    () => (localStorage.getItem('hms-theme') as 'dark' | 'light') || 'dark'
+  );
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('light', theme === 'light');
+    localStorage.setItem('hms-theme', theme);
+  }, [theme]);
+
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
-  
+
+  // Room Management (Add / Edit / Delete) State
+  const [showRoomFormModal, setShowRoomFormModal] = useState(false);
+  const [editingRoom, setEditingRoom] = useState<Room | null>(null);
+  const [deletingRoom, setDeletingRoom] = useState<Room | null>(null);
+  const emptyRoomForm = {
+    id: '',
+    floor: '7',
+    type: 'single' as RoomType,
+    capacity: '1',
+    price_full_daily: '',
+    price_full_corporate: '',
+    price_full_monthly: '',
+    price_bed_daily: '0',
+    price_bed_corporate: '0',
+    price_bed_monthly: '0',
+  };
+  const [roomForm, setRoomForm] = useState(emptyRoomForm);
+
   // Shift & Financial Forms State
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [shiftOpeningBalance, setShiftOpeningBalance] = useState('5000');
@@ -78,6 +123,13 @@ export default function App() {
   const [guestProfession, setGuestProfession] = useState('');
   const [guestGovernorate, setGuestGovernorate] = useState('القاهرة');
   const [guestAddress, setGuestAddress] = useState('');
+
+  // Guest autocomplete suggestions (populated from previously registered guests in the database)
+  const [nameSuggestions, setNameSuggestions] = useState<Guest[]>([]);
+  const [showNameSuggestions, setShowNameSuggestions] = useState(false);
+  const [idSuggestions, setIdSuggestions] = useState<Guest[]>([]);
+  const [showIdSuggestions, setShowIdSuggestions] = useState(false);
+
   const [checkInDate, setCheckInDate] = useState(new Date().toISOString().split('T')[0]);
   const [checkOutDate, setCheckOutDate] = useState('');
   const [rateType, setRateType] = useState<RateType>('daily');
@@ -89,6 +141,23 @@ export default function App() {
   
   // Invoice viewing modal
   const [viewingInvoice, setViewingInvoice] = useState<Invoice | null>(null);
+
+  // Reports State (daily / monthly revenue & cash filters)
+  const [showReportsModal, setShowReportsModal] = useState(false);
+  const [reportMode, setReportMode] = useState<'daily' | 'monthly'>('daily');
+  const [reportDate, setReportDate] = useState(new Date().toISOString().split('T')[0]);
+  const [reportMonth, setReportMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [reportData, setReportData] = useState<{
+    invoices: Invoice[];
+    withdrawals: Withdrawal[];
+    newBookingsCount: number;
+    totalRevenue: number;
+    totalWithdrawals: number;
+    netCash: number;
+    byPaymentMethod: { cash: number; instapay: number; wallet: number };
+  } | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   // Load HMS comprehensive dataset
   const fetchHMSData = async () => {
@@ -127,6 +196,59 @@ export default function App() {
       }
     }
   }, [selectedRoom, bookingType]);
+
+  // Debounced lookup of previously registered guests as the receptionist types the name
+  useEffect(() => {
+    if (guestName.trim().length < 2) {
+      setNameSuggestions([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/hms/guests/search?q=${encodeURIComponent(guestName.trim())}`);
+        const resJson = await res.json();
+        setNameSuggestions(resJson.guests || []);
+      } catch {
+        setNameSuggestions([]);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [guestName]);
+
+  // Debounced lookup by national ID
+  useEffect(() => {
+    if (guestNationalId.trim().length < 2) {
+      setIdSuggestions([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/hms/guests/search?q=${encodeURIComponent(guestNationalId.trim())}`);
+        const resJson = await res.json();
+        setIdSuggestions(resJson.guests || []);
+      } catch {
+        setIdSuggestions([]);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [guestNationalId]);
+
+  // Fill the entire guest sub-form from a previously registered guest record
+  const applyGuestSuggestion = (guest: Guest) => {
+    setGuestName(guest.fullName);
+    setGuestNationalId(guest.nationalId);
+    setGuestPhone(guest.phone);
+    setGuestDob(guest.dob);
+    setGuestGender(guest.gender);
+    setGuestNationality(guest.nationality);
+    setGuestProfession(guest.profession);
+    setGuestGovernorate(guest.governorate);
+    setGuestAddress(guest.address);
+    setNameSuggestions([]);
+    setShowNameSuggestions(false);
+    setIdSuggestions([]);
+    setShowIdSuggestions(false);
+  };
 
   const activeShift = data.shifts?.find(s => s.status === 'open') || null;
 
@@ -198,7 +320,7 @@ export default function App() {
     }
 
     // National ID format validation
-    if (!/^\d{14}$/.test(guestNationalId.trim())) {
+    if (!/^\d{14}$/.test(toWesternDigits(guestNationalId.trim()))) {
       triggerError("تنبيه: يجب إدخال الرقم القومي المكون من 14 رقماً بشكل دقيق.");
       return;
     }
@@ -215,8 +337,8 @@ export default function App() {
       bedIndex: bookingType === 'shared_bed' ? selectedBedIndex : null,
       guest: {
         fullName: guestName,
-        nationalId: guestNationalId,
-        phone: guestPhone,
+        nationalId: toWesternDigits(guestNationalId.trim()),
+        phone: toWesternDigits(guestPhone.trim()),
         dob: guestDob,
         gender: guestGender,
         nationality: guestNationality,
@@ -249,7 +371,9 @@ export default function App() {
       setGuestPhone('');
       setGuestProfession('');
       setGuestAddress('');
-      
+      setNameSuggestions([]);
+      setIdSuggestions([]);
+
       // Reload Data
       fetchHMSData();
     } catch (err: any) {
@@ -324,6 +448,25 @@ export default function App() {
     }
   };
 
+  // Delete a single invoice record
+  const handleDeleteInvoice = async (invoiceId: string) => {
+    if (!window.confirm('هل أنت متأكد من حذف هذه الفاتورة؟ لا يمكن التراجع عن هذا الإجراء.')) return;
+    try {
+      const res = await fetch('/api/hms/invoices/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoiceId })
+      });
+      const resJson = await res.json();
+      if (!res.ok) throw new Error(resJson.error);
+
+      triggerSuccess('تم حذف الفاتورة بنجاح.');
+      fetchHMSData();
+    } catch (err: any) {
+      triggerError(err.message);
+    }
+  };
+
   // Checkout and Invoice settlement handler
   const handleCheckout = async (bookingId: string) => {
     try {
@@ -338,6 +481,72 @@ export default function App() {
       triggerSuccess(`تمت تصفية الحساب بنجاح وإصدار الفاتورة الفردية بنجاح.`);
       setViewingInvoice(resJson.invoice);
       setCheckoutBooking(null);
+      fetchHMSData();
+    } catch (err: any) {
+      triggerError(err.message);
+    }
+  };
+
+  // Room Management handlers
+  const openAddRoomModal = () => {
+    setEditingRoom(null);
+    setRoomForm(emptyRoomForm);
+    setShowRoomFormModal(true);
+  };
+
+  const openEditRoomModal = (room: Room) => {
+    setEditingRoom(room);
+    setRoomForm({
+      id: String(room.id),
+      floor: String(room.floor),
+      type: room.type,
+      capacity: String(room.capacity),
+      price_full_daily: String(room.price_full_daily),
+      price_full_corporate: String(room.price_full_corporate),
+      price_full_monthly: String(room.price_full_monthly),
+      price_bed_daily: String(room.price_bed_daily),
+      price_bed_corporate: String(room.price_bed_corporate),
+      price_bed_monthly: String(room.price_bed_monthly),
+    });
+    setShowRoomFormModal(true);
+  };
+
+  const handleSaveRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const endpoint = editingRoom ? '/api/hms/rooms/update' : '/api/hms/rooms/create';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(roomForm)
+      });
+      const resJson = await res.json();
+      if (!res.ok) throw new Error(resJson.error);
+
+      triggerSuccess(editingRoom ? "تم تحديث بيانات الغرفة بنجاح." : "تمت إضافة الغرفة الجديدة بنجاح.");
+      setShowRoomFormModal(false);
+      setEditingRoom(null);
+      await fetchHMSData();
+      setSelectedRoom(resJson.room);
+    } catch (err: any) {
+      triggerError(err.message);
+    }
+  };
+
+  const handleDeleteRoom = async () => {
+    if (!deletingRoom) return;
+    try {
+      const res = await fetch('/api/hms/rooms/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: deletingRoom.id })
+      });
+      const resJson = await res.json();
+      if (!res.ok) throw new Error(resJson.error);
+
+      triggerSuccess("تم حذف الغرفة بنجاح.");
+      if (selectedRoom?.id === deletingRoom.id) setSelectedRoom(null);
+      setDeletingRoom(null);
       fetchHMSData();
     } catch (err: any) {
       triggerError(err.message);
@@ -370,8 +579,8 @@ export default function App() {
   // Global search filtering mechanism
   const getFilteredBookings = () => {
     if (!searchQuery.trim()) return [];
-    const query = searchQuery.toLowerCase().trim();
-    return data.bookings?.filter(b => 
+    const query = toWesternDigits(searchQuery.toLowerCase().trim());
+    return data.bookings?.filter(b =>
       b.guest.fullName.toLowerCase().includes(query) ||
       b.guest.phone.includes(query) ||
       b.guest.nationalId.includes(query) ||
@@ -381,47 +590,72 @@ export default function App() {
 
   const activeFilteredResult = getFilteredBookings();
 
+  // Fetch the daily/monthly report from the backend whenever the modal is open and the period changes
+  useEffect(() => {
+    if (!showReportsModal) return;
+    const period = reportMode === 'daily' ? reportDate : reportMonth;
+    if (!period) return;
+
+    let cancelled = false;
+    setReportLoading(true);
+    setReportError(null);
+    fetch(`/api/hms/reports?mode=${reportMode}&period=${period}`)
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "فشل تحميل التقرير من الخادم.");
+        if (!cancelled) setReportData(json);
+      })
+      .catch((err: any) => {
+        if (!cancelled) setReportError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setReportLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [showReportsModal, reportMode, reportDate, reportMonth]);
+
   // Print Invoice utility
   const handlePrint = (invoiceId: string) => {
     window.print();
   };
 
   return (
-    <div dir="rtl" className="flex flex-col h-screen w-full bg-[#0F1115] text-[#E0E2E6] font-sans overflow-hidden select-none">
+    <div dir="rtl" className="flex flex-col h-screen w-full bg-[var(--app-bg)] text-[var(--text-strong)] font-sans overflow-hidden select-none">
       
       {/* Dynamic Alert Overlays */}
       {errorMsg && (
-        <div className="bg-rose-900/95 text-rose-100 px-6 py-3 border-b border-rose-500 flex items-center justify-between text-xs font-bold z-50 animate-pulse sticky top-0">
+        <div className="bg-rose-900/95 text-rose-100 px-6 py-3 border-b border-rose-500 flex items-center justify-between text-xs font-bold z-[60] animate-pulse sticky top-0">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-400" />
             <span>{errorMsg}</span>
           </div>
-          <button onClick={() => setErrorMsg(null)} className="hover:text-white p-1">
+          <button onClick={() => setErrorMsg(null)} className="hover:text-[var(--text-strong)] p-1">
             <X className="w-4.5 h-4.5" />
           </button>
         </div>
       )}
 
       {successMsg && (
-        <div className="bg-emerald-900/95 text-emerald-100 px-6 py-3 border-b border-emerald-500 flex items-center justify-between text-xs font-bold z-50 sticky top-0">
+        <div className="bg-emerald-900/95 text-emerald-100 px-6 py-3 border-b border-emerald-500 flex items-center justify-between text-xs font-bold z-[60] sticky top-0">
           <div className="flex items-center gap-2">
             <Check className="w-4.5 h-4.5 text-emerald-400" />
             <span>{successMsg}</span>
           </div>
-          <button onClick={() => setSuccessMsg(null)} className="hover:text-white p-1">
+          <button onClick={() => setSuccessMsg(null)} className="hover:text-[var(--text-strong)] p-1">
             <X className="w-4.5 h-4.5" />
           </button>
         </div>
       )}
 
       {/* Main HMS System Header */}
-      <header className="flex items-center justify-between px-6 py-3.5 bg-[#1A1D23] border-b border-white/5 shadow-2xl z-30">
+      <header className="flex items-center justify-between px-6 py-3.5 bg-[var(--surface)] border-b border-[var(--border-subtle)] shadow-2xl z-30">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 bg-indigo-600 flex items-center justify-center rounded font-extrabold text-white text-lg tracking-wider shadow-md">
             نزيل
           </div>
           <div>
-            <h1 className="text-sm font-black tracking-wide text-white uppercase flex items-center gap-1.5">
+            <h1 className="text-sm font-black tracking-wide text-[var(--text-strong)] uppercase flex items-center gap-1.5">
               <span>نظام إدارة الفنادق والسكن المشترك HMS</span>
               <span className="text-[9px] px-1.5 py-0.5 bg-indigo-600/30 text-indigo-400 rounded border border-indigo-500/30">مستخدم واحد</span>
             </h1>
@@ -431,19 +665,19 @@ export default function App() {
 
         {/* Global Search Bar input */}
         <div className="flex-1 max-w-lg mx-12">
-          <div className="relative flex items-center text-zinc-400">
+          <div className="relative flex items-center text-[var(--text-faint)]">
             <Search className="absolute right-3.5 w-4 h-4 text-zinc-500 pointer-events-none" />
             <input 
               type="text" 
               placeholder="البحث السريع بنظام البحث الشامل (الاسم الرباعي، رقم الهاتف، الرقم القومي، رقم الغرفة)..." 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#121419] border border-zinc-700/80 rounded px-10 py-2 text-xs focus:outline-none focus:border-indigo-500 text-white placeholder-zinc-500 transition-all font-sans"
+              className="w-full bg-[var(--surface-alt)] border border-[var(--border)]/80 rounded px-10 py-2 text-xs focus:outline-none focus:border-indigo-500 text-[var(--text-strong)] placeholder-zinc-500 transition-all font-sans"
             />
             {searchQuery && (
               <button 
                 onClick={() => setSearchQuery('')}
-                className="absolute left-3 p-1 hover:text-white text-zinc-500"
+                className="absolute left-3 p-1 hover:text-[var(--text-strong)] text-zinc-500"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -453,6 +687,22 @@ export default function App() {
 
         {/* Shift Details and Cabinet Cash status */}
         <div className="flex items-center gap-6 text-[11px] font-medium">
+          <button
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            title={theme === 'dark' ? 'تفعيل المظهر الفاتح' : 'تفعيل المظهر الداكن'}
+            className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition p-1.5 rounded text-[var(--text-strong)] flex items-center justify-center"
+          >
+            {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-400" />}
+          </button>
+
+          <button
+            onClick={() => setShowReportsModal(true)}
+            className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition text-[11px] font-bold px-3 py-1.5 rounded text-[var(--text-strong)] flex items-center gap-1.5"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
+            التقارير
+          </button>
+
           <div className="flex flex-col items-end">
             <span className="text-zinc-500 text-[10px] uppercase">وردية العمل المفتوحة</span>
             {activeShift ? (
@@ -468,7 +718,7 @@ export default function App() {
             )}
           </div>
           
-          <div className="h-8 w-[1px] bg-zinc-700"></div>
+          <div className="h-8 w-[1px] bg-[var(--border)]"></div>
 
           <div className="flex flex-col items-end font-mono">
             <span className="text-zinc-500 text-[10px] uppercase">رصيد أدراج الخزنة</span>
@@ -477,7 +727,7 @@ export default function App() {
                 {activeShift.expectedCash.toLocaleString('ar-EG', { minimumFractionDigits: 2 })} ج.م
               </span>
             ) : (
-              <span className="text-zinc-400 font-bold">--- ج.م</span>
+              <span className="text-[var(--text-faint)] font-bold">--- ج.م</span>
             )}
           </div>
         </div>
@@ -487,29 +737,29 @@ export default function App() {
       <main className="flex-1 flex overflow-hidden">
         
         {/* Left Side: Shift Control & Financial Reports Operations panel */}
-        <aside className="w-64 bg-[#14161C] border-l border-white/5 flex flex-col p-4 overflow-y-auto z-20 space-y-4">
+        <aside className="w-64 bg-[var(--surface-sunken)] border-l border-[var(--border-subtle)] flex flex-col p-4 overflow-y-auto z-20 space-y-4">
           
           {/* Shift status card */}
-          <div className="bg-[#1A1D23] rounded p-3 border border-zinc-700/60">
-            <h2 className="text-xs font-black text-white mb-2 pb-1.5 border-b border-zinc-700 flex items-center gap-1.5">
+          <div className="bg-[var(--surface)] rounded p-3 border border-[var(--border)]/60">
+            <h2 className="text-xs font-black text-[var(--text-strong)] mb-2 pb-1.5 border-b border-[var(--border)] flex items-center gap-1.5">
               <Building2 className="w-4 h-4 text-indigo-400" />
               <span>إدارة وردية الخزينة</span>
             </h2>
             {activeShift ? (
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">العهدة الافتتاحية:</span>
-                  <span className="font-mono text-white font-bold">{activeShift.openingBalance} ج.م</span>
+                  <span className="text-[var(--text-faint)]">العهدة الافتتاحية:</span>
+                  <span className="font-mono text-[var(--text-strong)] font-bold">{activeShift.openingBalance} ج.م</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">فواتير محصلة:</span>
+                  <span className="text-[var(--text-faint)]">فواتير محصلة:</span>
                   <span className="font-mono text-emerald-400 font-bold">+{activeShift.paymentsReceived} ج.m</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">المسحوبات والمصروفات:</span>
+                  <span className="text-[var(--text-faint)]">المسحوبات والمصروفات:</span>
                   <span className="font-mono text-rose-400 font-bold">-{activeShift.withdrawals} ج.m</span>
                 </div>
-                <div className="pt-1.5 border-t border-zinc-700 flex justify-between font-bold">
+                <div className="pt-1.5 border-t border-[var(--border)] flex justify-between font-bold">
                   <span className="text-indigo-300">العهدة الفعلية المتوقعة:</span>
                   <span className="font-mono text-emerald-300">{activeShift.expectedCash} ج.م</span>
                 </div>
@@ -517,7 +767,7 @@ export default function App() {
                 <div className="pt-2 gap-1.5 flex flex-col">
                   <button 
                     onClick={() => setShowWithdrawalModal(true)}
-                    className="w-full bg-[#242A36] border border-zinc-700 text-[10px] hover:bg-zinc-700 transition font-bold py-1.5 rounded text-white flex items-center justify-center gap-1"
+                    className="w-full bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] hover:bg-[var(--border)] transition font-bold py-1.5 rounded text-[var(--text-strong)] flex items-center justify-center gap-1"
                   >
                     <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
                     تسجيل مصروفات / مسحوبات
@@ -546,31 +796,31 @@ export default function App() {
           </div>
 
           {/* Quick Stats Block of HMS */}
-          <div className="bg-[#1A1D23] rounded p-3 border border-zinc-700/60 space-y-2">
-            <h2 className="text-xs font-black text-white mb-2 pb-1.5 border-b border-zinc-700 flex items-center gap-1.5">
+          <div className="bg-[var(--surface)] rounded p-3 border border-[var(--border)]/60 space-y-2">
+            <h2 className="text-xs font-black text-[var(--text-strong)] mb-2 pb-1.5 border-b border-[var(--border)] flex items-center gap-1.5">
               <TrendingUp className="w-4 h-4 text-emerald-400" />
               <span>إحصائيات الإشغال اليومي</span>
             </h2>
             <div className="grid grid-cols-2 gap-2 text-center text-xs">
-              <div className="bg-[#121419] p-2 rounded border border-zinc-800">
+              <div className="bg-[var(--surface-alt)] p-2 rounded border border-[var(--border-soft)]">
                 <span className="text-[10px] text-zinc-500 block">غرف فارغة</span>
                 <span className="text-emerald-400 font-black text-sm">
                   {data.rooms?.filter(r => getRoomStatus(r) === 'empty').length || 0}
                 </span>
               </div>
-              <div className="bg-[#121419] p-2 rounded border border-zinc-800">
+              <div className="bg-[var(--surface-alt)] p-2 rounded border border-[var(--border-soft)]">
                 <span className="text-[10px] text-zinc-500 block">إشغال جزئي</span>
                 <span className="text-orange-400 font-black text-sm">
                   {data.rooms?.filter(r => getRoomStatus(r) === 'partial').length || 0}
                 </span>
               </div>
-              <div className="bg-[#121419] p-2 rounded border border-zinc-800">
+              <div className="bg-[var(--surface-alt)] p-2 rounded border border-[var(--border-soft)]">
                 <span className="text-[10px] text-zinc-500 block">مشغولة بالكامل</span>
                 <span className="text-rose-400 font-black text-sm">
                   {data.rooms?.filter(r => getRoomStatus(r) === 'occupied').length || 0}
                 </span>
               </div>
-              <div className="bg-[#121419] p-2 rounded border border-zinc-800">
+              <div className="bg-[var(--surface-alt)] p-2 rounded border border-[var(--border-soft)]">
                 <span className="text-[10px] text-zinc-500 block">محجوزة مسبقاً</span>
                 <span className="text-yellow-400 font-black text-sm">
                   {data.rooms?.filter(r => getRoomStatus(r) === 'reserved').length || 0}
@@ -580,8 +830,8 @@ export default function App() {
           </div>
 
           {/* List of Recent Invoices in current session */}
-          <div className="bg-[#1A1D23] rounded p-3 border border-zinc-700/60 flex-1 flex flex-col min-h-[180px]">
-            <h2 className="text-xs font-black text-white mb-2 pb-1.5 border-b border-zinc-700 flex items-center gap-1.5">
+          <div className="bg-[var(--surface)] rounded p-3 border border-[var(--border)]/60 flex-1 flex flex-col min-h-[180px]">
+            <h2 className="text-xs font-black text-[var(--text-strong)] mb-2 pb-1.5 border-b border-[var(--border)] flex items-center gap-1.5">
               <FileText className="w-4 h-4 text-indigo-400" />
               <span>آخر الفواتير الفردية</span>
             </h2>
@@ -591,11 +841,20 @@ export default function App() {
                   <div 
                     key={inv.id} 
                     onClick={() => setViewingInvoice(inv)}
-                    className="p-2 bg-[#121419] hover:bg-[#20242D] border border-zinc-800 hover:border-zinc-700 rounded cursor-pointer transition-all flex flex-col justify-between"
+                    className="p-2 bg-[var(--surface-alt)] hover:bg-[var(--surface-raised)] border border-[var(--border-soft)] hover:border-[var(--border)] rounded cursor-pointer transition-all flex flex-col justify-between"
                   >
                     <div className="flex justify-between items-center mb-1">
-                      <span className="font-bold text-white text-right truncate max-w-[120px]">{inv.guestName}</span>
-                      <span className="text-emerald-400 font-bold font-mono">{inv.amount} ج.م</span>
+                      <span className="font-bold text-[var(--text-strong)] text-right truncate max-w-[120px]">{inv.guestName}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-emerald-400 font-bold font-mono">{inv.amount} ج.م</span>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleDeleteInvoice(inv.id); }}
+                          className="text-zinc-500 hover:text-rose-400 transition shrink-0"
+                          title="حذف الفاتورة"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                     <div className="flex justify-between text-[10px] text-zinc-500">
                       <span>غرفة {inv.roomId} | {inv.paymentMethod === 'cash' ? 'نقدي' : inv.paymentMethod === 'instapay' ? 'إنستاباي' : 'محفظة'}</span>
@@ -612,7 +871,7 @@ export default function App() {
           {/* Quick Database Refresher Action */}
           <button 
             onClick={fetchHMSData}
-            className="w-full bg-[#1A1D23] border border-zinc-700/60 text-zinc-400 hover:text-white transition font-bold py-1.5 text-xs rounded flex items-center justify-center gap-1.5"
+            className="w-full bg-[var(--surface)] border border-[var(--border)]/60 text-[var(--text-faint)] hover:text-[var(--text-strong)] transition font-bold py-1.5 text-xs rounded flex items-center justify-center gap-1.5"
           >
             <RefreshCw className="w-4 h-4 text-indigo-400" />
             <span>تحديث قاعدة البيانات</span>
@@ -620,17 +879,17 @@ export default function App() {
         </aside>
 
         {/* Central UI Workspace: Main Hotel Rooms Grid */}
-        <section className="flex-1 flex flex-col bg-zinc-950 overflow-y-auto">
+        <section className="flex-1 flex flex-col bg-[var(--surface-sunken)] overflow-y-auto">
           
           {/* Overlapping Search results preview */}
           {searchQuery && (
-            <div className="bg-[#161920] border-b border-indigo-500/20 p-4 shrink-0 shadow-lg">
+            <div className="bg-[var(--surface-sunken)] border-b border-indigo-500/20 p-4 shrink-0 shadow-lg">
               <div className="flex justify-between items-center mb-2.5">
                 <h3 className="text-xs font-black text-indigo-300 uppercase tracking-widest flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded bg-indigo-400 animate-ping"></span>
                   نتائج البحث الشامل لـ: &quot;{searchQuery}&quot; ({activeFilteredResult.length} حجز متطابق)
                 </h3>
-                <button onClick={() => setSearchQuery('')} className="text-zinc-500 hover:text-white text-xs">إغلاق البحث</button>
+                <button onClick={() => setSearchQuery('')} className="text-zinc-500 hover:text-[var(--text-strong)] text-xs">إغلاق البحث</button>
               </div>
               
               {activeFilteredResult.length > 0 ? (
@@ -646,14 +905,14 @@ export default function App() {
                             setSearchQuery('');
                           }
                         }}
-                        className="p-2.5 bg-[#21242E] hover:bg-[#282C38] border border-zinc-700/80 rounded cursor-pointer transition flex justify-between text-xs"
+                        className="p-2.5 bg-[var(--surface)] hover:bg-[var(--surface-raised)] border border-[var(--border)]/80 rounded cursor-pointer transition flex justify-between text-xs"
                       >
                         <div>
-                          <div className="font-bold text-white mb-0.5">{booking.guest.fullName}</div>
+                          <div className="font-bold text-[var(--text-strong)] mb-0.5">{booking.guest.fullName}</div>
                           <div className="text-[10px] text-zinc-500 space-x-2 space-x-reverse">
                             <span>هاتف: {booking.guest.phone}</span>
                             <span>•</span>
-                            <span>غرفة: <strong className="text-white">{booking.roomId}</strong></span>
+                            <span>غرفة: <strong className="text-[var(--text-strong)]">{booking.roomId}</strong></span>
                           </div>
                           <div className="text-[10px] text-indigo-400 mt-1 uppercase">
                             تاريخ الخروج المتوقع: {booking.checkOutDate}
@@ -676,17 +935,24 @@ export default function App() {
           )}
 
           {/* Rooms Grid System Header block */}
-          <div className="p-4 border-b border-white/5 bg-[#101217] flex justify-between items-center text-[10px] uppercase font-bold tracking-widest text-zinc-500 sticky top-0 z-10 shadow-md">
-            <span className="flex items-center gap-1 text-white">
+          <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--app-bg)] flex justify-between items-center text-[10px] uppercase font-bold tracking-widest text-zinc-500 sticky top-0 z-10 shadow-md">
+            <span className="flex items-center gap-1 text-[var(--text-strong)]">
               <Building2 className="w-4 h-4 text-indigo-500" />
-              <span>مخطط السكن الفندقي: الطابق السابع (47 غرفة 701-749)</span>
+              <span>مخطط السكن الفندقي ({data.rooms?.length || 0} غرفة)</span>
             </span>
-            
+
             <div className="flex gap-4 items-center">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-emerald-500"></span> متاحة بالكامل ({data.rooms?.filter(r => getRoomStatus(r) === 'empty').length || 0})</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-orange-500"></span> حجز مشترك ({data.rooms?.filter(r => getRoomStatus(r) === 'partial').length || 0})</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-rose-500"></span> مشغولة بالكامل ({data.rooms?.filter(r => getRoomStatus(r) === 'occupied').length || 0})</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-yellow-500"></span> محجوزة مسبقاً ({data.rooms?.filter(r => getRoomStatus(r) === 'reserved').length || 0})</span>
+              <button
+                onClick={openAddRoomModal}
+                className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1.5 rounded text-[10px] font-bold normal-case tracking-normal transition"
+              >
+                <Plus className="w-3 h-3" />
+                <span>إضافة غرفة</span>
+              </button>
             </div>
           </div>
 
@@ -722,11 +988,11 @@ export default function App() {
                   key={room.id}
                   id={`room-card-${room.id}`}
                   onClick={() => setSelectedRoom(room)}
-                  className={`bg-[#14161B] border rounded p-2.5 flex flex-col justify-between cursor-pointer transition-all ${borderClass} ${isSelected ? 'ring-2 ring-indigo-500 border-transparent bg-[#1C1F28]' : 'hover:bg-[#1A1D24]'}`}
+                  className={`bg-[var(--surface)] border rounded p-2.5 flex flex-col justify-between cursor-pointer transition-all ${borderClass} ${isSelected ? 'ring-2 ring-indigo-500 border-transparent bg-[var(--surface-raised)]' : 'hover:bg-[var(--surface)]'}`}
                 >
                   <div className="flex justify-between items-start">
-                    <span className="text-base font-black font-mono leading-none tracking-tight text-white">{room.id}</span>
-                    <span className="text-[8px] px-1.5 py-0.5 bg-[#1E2129] text-zinc-400 rounded font-bold uppercase">
+                    <span className="text-base font-black font-mono leading-none tracking-tight text-[var(--text-strong)]">{room.id}</span>
+                    <span className="text-[8px] px-1.5 py-0.5 bg-[var(--surface-raised)] text-[var(--text-faint)] rounded font-bold uppercase">
                       {room.type === 'single' ? 'فردي' : room.type === 'double' ? 'مزدوجـة' : room.type === 'triple' ? 'ثلاثية' : 'جناح'}
                     </span>
                   </div>
@@ -748,32 +1014,48 @@ export default function App() {
         </section>
 
         {/* Right Side: Selected Room Details, Dynamic Occupants & Reservation panel */}
-        <aside className="w-96 bg-[#16181F] border-r border-white/5 flex flex-col shadow-2xl overflow-y-auto">
+        <aside className="w-96 bg-[var(--surface-sunken)] border-r border-[var(--border-subtle)] flex flex-col shadow-2xl overflow-y-auto">
           {selectedRoom ? (
             <div className="flex flex-col h-full">
               
               {/* Selected Room Header info */}
-              <div className="p-4 border-b border-white/5 bg-[#21242D] relative">
-                <button 
-                  onClick={() => setSelectedRoom(null)} 
-                  className="absolute left-3 top-3.5 text-zinc-500 hover:text-white p-1"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface)] relative">
+                <div className="absolute left-3 top-3.5 flex items-center gap-1">
+                  <button
+                    onClick={() => openEditRoomModal(selectedRoom)}
+                    className="text-zinc-500 hover:text-indigo-400 p-1"
+                    title="تعديل الغرفة"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setDeletingRoom(selectedRoom)}
+                    className="text-zinc-500 hover:text-rose-500 p-1"
+                    title="حذف الغرفة"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setSelectedRoom(null)}
+                    className="text-zinc-500 hover:text-[var(--text-strong)] p-1"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xl font-black font-mono text-indigo-400">{selectedRoom.id}</span>
                   <div>
-                    <h3 className="font-black text-sm text-white">{getRoomTypeName(selectedRoom.type)}</h3>
+                    <h3 className="font-black text-sm text-[var(--text-strong)]">{getRoomTypeName(selectedRoom.type)}</h3>
                     <p className="text-[10px] text-zinc-500 uppercase tracking-tighter mt-0.5">
-                      الطابق السابع • قدرة مأوى: {selectedRoom.capacity} أسرة
+                      الطابق {selectedRoom.floor} • قدرة مأوى: {selectedRoom.capacity} أسرة
                     </p>
                   </div>
                 </div>
               </div>
 
               {/* Occupants list block */}
-              <div className="p-4 border-b border-white/5 bg-zinc-900/40">
-                <h4 className="text-[10px] font-black uppercase text-zinc-400 mb-2.5 tracking-wider">
+              <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface-sunken)]/40">
+                <h4 className="text-[10px] font-black uppercase text-[var(--text-faint)] mb-2.5 tracking-wider">
                   الأشخاص والأسرة المشغولة حالياً بالداخل:
                 </h4>
                 
@@ -782,7 +1064,7 @@ export default function App() {
                     {getRoomBookings(selectedRoom.id).map((booking) => (
                       <div 
                         key={booking.id}
-                        className="bg-[#1C1F26] p-3 rounded border border-zinc-700/80 relative overflow-hidden flex flex-col justify-between"
+                        className="bg-[var(--surface)] p-3 rounded border border-[var(--border)]/80 relative overflow-hidden flex flex-col justify-between"
                       >
                         <div className="absolute top-0 right-0 h-full w-1.5 bg-rose-500"></div>
                         <div className="flex justify-between items-start text-[10px] mb-1">
@@ -791,11 +1073,11 @@ export default function App() {
                           </span>
                           <span className="text-[9px] text-zinc-500">رقم الحجز: {booking.id}</span>
                         </div>
-                        <div className="text-xs font-bold text-white">{booking.guest.fullName}</div>
-                        <div className="text-[10px] text-zinc-400 mt-1">تاريخ الميلاد: {booking.guest.dob} | الرقم القومي: {booking.guest.nationalId}</div>
-                        <div className="text-[10px] text-zinc-400">الهاتف: {booking.guest.phone}</div>
+                        <div className="text-xs font-bold text-[var(--text-strong)]">{booking.guest.fullName}</div>
+                        <div className="text-[10px] text-[var(--text-faint)] mt-1">تاريخ الميلاد: {booking.guest.dob} | الرقم القومي: {booking.guest.nationalId}</div>
+                        <div className="text-[10px] text-[var(--text-faint)]">الهاتف: {booking.guest.phone}</div>
                         
-                        <div className="mt-2.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between text-[10px]">
+                        <div className="mt-2.5 pt-2 border-t border-[var(--border-soft)]/80 flex items-center justify-between text-[10px]">
                           <div className="text-rose-400">تاريخ الخروج: {booking.checkOutDate}</div>
                           <button 
                             onClick={() => setCheckoutBooking(booking)}
@@ -808,30 +1090,30 @@ export default function App() {
                     ))}
                   </div>
                 ) : (
-                  <div className="py-2.5 text-center text-xs text-zinc-500 border border-zinc-800 border-dashed rounded">
+                  <div className="py-2.5 text-center text-xs text-zinc-500 border border-[var(--border-soft)] border-dashed rounded">
                     الغرفة فارغة تماماً بالوقت الحالي، لا يوجد نزلاء مقيمين.
                   </div>
                 )}
               </div>
 
               {/* Dynamic Rates Display card */}
-              <div className="p-4 border-b border-white/5 bg-zinc-950/40 space-y-1.5 text-xs text-zinc-400">
+              <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface-sunken)]/40 space-y-1.5 text-xs text-[var(--text-faint)]">
                 <span className="text-[10px] font-black uppercase text-zinc-500 block tracking-wider mb-1">تسعيرة الغرفة والأسرة المعتمدة:</span>
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="bg-[#14161C] p-2 rounded border border-zinc-800/80">
+                  <div className="bg-[var(--surface-sunken)] p-2 rounded border border-[var(--border-soft)]/80">
                     <span className="text-[9px] text-zinc-500 block">يومي عادي:</span>
-                    <span className="text-white font-mono font-bold">{selectedRoom.price_full_daily} ج.م / ليلة</span>
+                    <span className="text-[var(--text-strong)] font-mono font-bold">{selectedRoom.price_full_daily} ج.م / ليلة</span>
                   </div>
-                  <div className="bg-[#14161C] p-2 rounded border border-zinc-805">
+                  <div className="bg-[var(--surface-sunken)] p-2 rounded border border-zinc-805">
                     <span className="text-[9px] text-zinc-500 block">شركات اليومي:</span>
-                    <span className="text-white font-mono font-bold">{selectedRoom.price_full_corporate} ج.م</span>
+                    <span className="text-[var(--text-strong)] font-mono font-bold">{selectedRoom.price_full_corporate} ج.م</span>
                   </div>
-                  <div className="bg-[#14161C] p-2 rounded border border-zinc-800/80">
+                  <div className="bg-[var(--surface-sunken)] p-2 rounded border border-[var(--border-soft)]/80">
                     <span className="text-[9px] text-zinc-500 block">أساس شهري (متوسط يومي):</span>
-                    <span className="text-white font-mono font-bold">{selectedRoom.price_full_monthly} ج.م</span>
+                    <span className="text-[var(--text-strong)] font-mono font-bold">{selectedRoom.price_full_monthly} ج.م</span>
                   </div>
                   {selectedRoom.price_bed_daily > 0 && (
-                    <div className="bg-indigo-950/20 p-2 rounded border border-indigo-900/30 col-span-2">
+                    <div className="bg-[var(--surface)] p-2 rounded border border-indigo-900/30 col-span-2">
                       <span className="text-[9px] text-indigo-400 block font-bold">تسعير السرير المشترك بالفرد:</span>
                       <div className="flex justify-between mt-1 text-[10px]">
                         <span>يومي: {selectedRoom.price_bed_daily} ج.م</span>
@@ -845,7 +1127,7 @@ export default function App() {
 
               {/* Create New Booking form panel */}
               <form onSubmit={handleCreateBooking} className="p-4 space-y-3 flex-1">
-                <h4 className="text-xs font-black text-white pb-1 border-b border-zinc-800/80 flex items-center gap-1.5">
+                <h4 className="text-xs font-black text-[var(--text-strong)] pb-1 border-b border-[var(--border-soft)]/80 flex items-center gap-1.5">
                   <UserCheck className="w-4 h-4 text-emerald-400" />
                   <span>تسجيل حجز نزيل جديد للأشغال</span>
                 </h4>
@@ -857,7 +1139,7 @@ export default function App() {
                     <button 
                       type="button"
                       onClick={() => setBookingType('full_room')}
-                      className={`py-1.5 rounded font-bold border transition ${bookingType === 'full_room' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-[#14161C] border-[#222] text-zinc-400'}`}
+                      className={`py-1.5 rounded font-bold border transition ${bookingType === 'full_room' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-[var(--surface-sunken)] border-[#222] text-[var(--text-faint)]'}`}
                     >
                       كامل الغرفة
                     </button>
@@ -865,7 +1147,7 @@ export default function App() {
                       type="button"
                       disabled={selectedRoom.type === 'single'}
                       onClick={() => setBookingType('shared_bed')}
-                      className={`py-1.5 rounded font-bold border transition ${selectedRoom.type === 'single' ? 'opacity-40 cursor-not-allowed' : ''} ${bookingType === 'shared_bed' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-[#14161C] border-[#222] text-indigo-400/80'}`}
+                      className={`py-1.5 rounded font-bold border transition ${selectedRoom.type === 'single' ? 'opacity-40 cursor-not-allowed' : ''} ${bookingType === 'shared_bed' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-[var(--surface-sunken)] border-[#222] text-indigo-400/80'}`}
                     >
                       سرير مشترك بالفرد
                     </button>
@@ -886,7 +1168,7 @@ export default function App() {
                             type="button"
                             disabled={isBedOccupied}
                             onClick={() => setSelectedBedIndex(idx)}
-                            className={`flex-1 py-1.5 rounded text-[11px] font-black border transition-all ${isBedOccupied ? 'bg-rose-950/20 border-rose-900/40 text-rose-500 cursor-not-allowed' : isChosen ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-[#14161C] border-zinc-800 text-zinc-400 hover:border-zinc-700'}`}
+                            className={`flex-1 py-1.5 rounded text-[11px] font-black border transition-all ${isBedOccupied ? 'bg-rose-950/20 border-rose-900/40 text-rose-500 cursor-not-allowed' : isChosen ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-[var(--surface-sunken)] border-[var(--border-soft)] text-[var(--text-faint)] hover:border-[var(--border)]'}`}
                           >
                             سرير {idx + 1}
                             {isBedOccupied && <span className="block text-[8px] font-normal">مشغول</span>}
@@ -901,37 +1183,71 @@ export default function App() {
                 <div className="space-y-2">
                   <span className="text-[10px] font-black uppercase text-zinc-500 block tracking-wider">بيانات بطاقة الهوية والزائر:</span>
                   
-                  <div>
-                    <input 
-                      type="text" 
+                  <div className="relative">
+                    <input
+                      type="text"
                       required
-                      placeholder="الاسم الرباعي الكامل للنزيل..." 
+                      placeholder="الاسم الرباعي الكامل للنزيل..."
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
-                      className="w-full bg-[#121419] border border-zinc-800 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                      onFocus={() => setShowNameSuggestions(true)}
+                      onBlur={() => setShowNameSuggestions(false)}
+                      autoComplete="off"
+                      className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 font-sans"
                     />
+                    {showNameSuggestions && nameSuggestions.length > 0 && (
+                      <div className="absolute z-20 top-full mt-1 left-0 right-0 bg-[var(--surface)] border border-[var(--border)] rounded shadow-xl max-h-48 overflow-y-auto">
+                        {nameSuggestions.map((g) => (
+                          <div
+                            key={g.nationalId}
+                            onMouseDown={() => applyGuestSuggestion(g)}
+                            className="px-2.5 py-1.5 text-xs text-white hover:bg-indigo-600/30 cursor-pointer border-b border-[var(--border-soft)]/60 last:border-b-0"
+                          >
+                            <div className="font-bold">{g.fullName}</div>
+                            <div className="text-[10px] text-zinc-500 font-mono">{g.nationalId} • {g.phone}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <input 
-                        type="text" 
+                    <div className="relative">
+                      <input
+                        type="text"
                         required
                         maxLength={14}
-                        placeholder="الرقم القومي (14 رقم البطاقة)" 
+                        placeholder="الرقم القومي (14 رقم البطاقة)"
                         value={guestNationalId}
-                        onChange={(e) => setGuestNationalId(e.target.value)}
-                        className="w-full bg-[#121419] border border-zinc-800 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono tracking-wider"
+                        onChange={(e) => setGuestNationalId(toWesternDigits(e.target.value))}
+                        onFocus={() => setShowIdSuggestions(true)}
+                        onBlur={() => setShowIdSuggestions(false)}
+                        autoComplete="off"
+                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 font-mono tracking-wider"
                       />
+                      {showIdSuggestions && idSuggestions.length > 0 && (
+                        <div className="absolute z-20 top-full mt-1 left-0 right-0 bg-[var(--surface)] border border-[var(--border)] rounded shadow-xl max-h-48 overflow-y-auto">
+                          {idSuggestions.map((g) => (
+                            <div
+                              key={g.nationalId}
+                              onMouseDown={() => applyGuestSuggestion(g)}
+                              className="px-2.5 py-1.5 text-xs text-white hover:bg-indigo-600/30 cursor-pointer border-b border-[var(--border-soft)]/60 last:border-b-0"
+                            >
+                              <div className="font-bold font-mono">{g.nationalId}</div>
+                              <div className="text-[10px] text-zinc-500">{g.fullName} • {g.phone}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div>
-                      <input 
-                        type="tel" 
+                      <input
+                        type="tel"
                         required
-                        placeholder="رقم الهاتف الخلوي" 
+                        placeholder="رقم الهاتف الخلوي"
                         value={guestPhone}
-                        onChange={(e) => setGuestPhone(e.target.value)}
-                        className="w-full bg-[#121419] border border-zinc-800 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
+                        onChange={(e) => setGuestPhone(toWesternDigits(e.target.value))}
+                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 font-mono"
                       />
                     </div>
                   </div>
@@ -944,7 +1260,7 @@ export default function App() {
                         required
                         value={guestDob}
                         onChange={(e) => setGuestDob(e.target.value)}
-                        className="w-full bg-[#121419] border border-zinc-800 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-indigo-500"
+                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"
                       />
                     </div>
                     <div>
@@ -952,7 +1268,7 @@ export default function App() {
                       <select 
                         value={guestGender}
                         onChange={(e: any) => setGuestGender(e.target.value)}
-                        className="w-full bg-[#121419] border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-300 focus:outline-none focus:border-indigo-500"
+                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-xs text-zinc-300 focus:outline-none focus:border-indigo-500"
                       >
                         <option value="male">ذكر</option>
                         <option value="female">أنثى</option>
@@ -966,19 +1282,19 @@ export default function App() {
                       placeholder="الجنسية" 
                       value={guestNationality}
                       onChange={(e) => setGuestNationality(e.target.value)}
-                      className="w-full bg-[#121419] border border-zinc-800 rounded px-2 py-1 text-[11px] focus:outline-none text-white focus:border-indigo-500"
+                      className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-[11px] focus:outline-none text-[var(--text-strong)] focus:border-indigo-500"
                     />
                     <input 
                       type="text" 
                       placeholder="المهنة لو وجدت" 
                       value={guestProfession}
                       onChange={(e) => setGuestProfession(e.target.value)}
-                      className="w-full bg-[#121419] border border-zinc-800 rounded px-2 py-1 text-[11px] focus:outline-none text-white focus:border-indigo-500"
+                      className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-[11px] focus:outline-none text-[var(--text-strong)] focus:border-indigo-500"
                     />
                     <select 
                       value={guestGovernorate}
                       onChange={(e) => setGuestGovernorate(e.target.value)}
-                      className="w-full bg-[#121419] border border-zinc-800 rounded px-2 py-1 text-[11px] focus:outline-none text-zinc-400 focus:border-indigo-500"
+                      className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-[11px] focus:outline-none text-[var(--text-faint)] focus:border-indigo-500"
                     >
                       <option value="القاهرة">القاهرة</option>
                       <option value="الجيزة">الجيزة</option>
@@ -1000,7 +1316,7 @@ export default function App() {
                       placeholder="عنوان المراسلات التفصيلي للنزيل..." 
                       value={guestAddress}
                       onChange={(e) => setGuestAddress(e.target.value)}
-                      className="w-full bg-[#121419] border border-zinc-800 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                      className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 </div>
@@ -1017,7 +1333,7 @@ export default function App() {
                         required
                         value={checkInDate}
                         onChange={(e) => setCheckInDate(e.target.value)}
-                        className="w-full bg-[#121419] border border-zinc-800 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 font-sans"
                       />
                     </div>
                     <div>
@@ -1027,7 +1343,7 @@ export default function App() {
                         required
                         value={checkOutDate}
                         onChange={(e) => setCheckOutDate(e.target.value)}
-                        className="w-full bg-[#121419] border border-zinc-800 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-indigo-500 font-sans"
+                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 font-sans"
                       />
                     </div>
                   </div>
@@ -1037,7 +1353,7 @@ export default function App() {
                 <div className="space-y-1.5">
                   <label className="text-[10px] text-zinc-500 font-bold block">مخطط السعر المطلوب للزائر:</label>
                   <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                    <label className="flex items-center gap-1.5 p-1.5 bg-[#121419] rounded border border-zinc-800 cursor-pointer hover:bg-zinc-900">
+                    <label className="flex items-center gap-1.5 p-1.5 bg-[var(--surface-alt)] rounded border border-[var(--border-soft)] cursor-pointer hover:bg-[var(--surface-sunken)]">
                       <input 
                         type="radio" 
                         name="rate_type" 
@@ -1047,7 +1363,7 @@ export default function App() {
                       />
                       <span>السعر اليومي الافتراضي</span>
                     </label>
-                    <label className="flex items-center gap-1.5 p-1.5 bg-[#121419] rounded border border-zinc-800 cursor-pointer hover:bg-zinc-900">
+                    <label className="flex items-center gap-1.5 p-1.5 bg-[var(--surface-alt)] rounded border border-[var(--border-soft)] cursor-pointer hover:bg-[var(--surface-sunken)]">
                       <input 
                         type="radio" 
                         name="rate_type" 
@@ -1057,7 +1373,7 @@ export default function App() {
                       />
                       <span>سعر خصم الشركات</span>
                     </label>
-                    <label className="flex items-center gap-1.5 p-1.5 bg-[#121419] rounded border border-zinc-800 cursor-pointer hover:bg-zinc-900">
+                    <label className="flex items-center gap-1.5 p-1.5 bg-[var(--surface-alt)] rounded border border-[var(--border-soft)] cursor-pointer hover:bg-[var(--surface-sunken)]">
                       <input 
                         type="radio" 
                         name="rate_type" 
@@ -1067,7 +1383,7 @@ export default function App() {
                       />
                       <span>الموازنة على المدى الطويل (شهري)</span>
                     </label>
-                    <label className="flex items-center gap-1.5 p-1.5 bg-[#121419] rounded border border-zinc-800 cursor-pointer hover:bg-zinc-900 col-span-1">
+                    <label className="flex items-center gap-1.5 p-1.5 bg-[var(--surface-alt)] rounded border border-[var(--border-soft)] cursor-pointer hover:bg-[var(--surface-sunken)] col-span-1">
                       <input 
                         type="radio" 
                         name="rate_type" 
@@ -1087,15 +1403,15 @@ export default function App() {
                         placeholder="أدخل السعر اليدوي الاستثنائي لليلة (ج.م)..." 
                         value={customRate}
                         onChange={(e) => setCustomRate(e.target.value)}
-                        className="w-full bg-[#121419] border border-indigo-500/55 rounded px-2.5 py-1 text-xs text-white focus:outline-none"
+                        className="w-full bg-[var(--surface-alt)] border border-indigo-500/55 rounded px-2.5 py-1 text-xs text-[var(--text-strong)] focus:outline-none"
                       />
                     </div>
                   )}
                 </div>
 
                 {/* Subtotal preview Card before submit */}
-                <div className="p-3 bg-indigo-950/20 border border-indigo-500/20 rounded space-y-1.5">
-                  <div className="flex justify-between items-center text-[10px] text-zinc-400 font-bold uppercase">
+                <div className="p-3 bg-white border border-indigo-500/20 rounded space-y-1.5">
+                  <div className="flex justify-between items-center text-[10px] text-[var(--text-faint)] font-bold uppercase">
                     <span>التكلفة الإجمالية المؤقتة للمبيت:</span>
                     <span>{getDurationDays()} ليالي</span>
                   </div>
@@ -1121,7 +1437,7 @@ export default function App() {
             <div className="h-full flex flex-col items-center justify-center p-6 text-center text-zinc-500 space-y-3 select-none">
               <Building2 className="w-12 h-12 text-zinc-700 stroke-[1.5]" />
               <div>
-                <h3 className="font-bold text-sm text-zinc-400">يرجى الاختيار من مخطط الغرف</h3>
+                <h3 className="font-bold text-sm text-[var(--text-faint)]">يرجى الاختيار من مخطط الغرف</h3>
                 <p className="text-[11px] text-zinc-500 mt-1 max-w-[200px] leading-relaxed mx-auto">
                   انقر على أي رقم غرفة من على المخطط العام لعرض كافة الأسِرة، وتسكين النزلاء، وتصفية الإيصالات المالية والورديات.
                 </p>
@@ -1132,333 +1448,97 @@ export default function App() {
 
       </main>
 
-      {/* MODAL: Check-In/Check-Out active Shift Start */}
       {showShiftModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-          <div className="bg-[#1A1D23] border border-zinc-700 rounded-lg max-w-sm w-full p-5 space-y-4">
-            <div className="flex justify-between items-start pb-2 border-b border-zinc-800">
-              <h3 className="font-black text-sm text-white">بدء وردية جديدة (فتح الخزنة والصندوق)</h3>
-              <button onClick={() => setShowShiftModal(false)} className="text-zinc-500 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleOpenShift} className="space-y-4">
-              <div>
-                <label className="text-[11px] text-zinc-400 block mb-1">العهدة الافتتاحية المدخلة بالصندوق (ج.م):</label>
-                <input 
-                  type="number" 
-                  required
-                  value={shiftOpeningBalance}
-                  onChange={(e) => setShiftOpeningBalance(e.target.value)}
-                  className="w-full bg-[#121419] border border-zinc-700 rounded px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
-                  placeholder="مثال: 5000"
-                />
-              </div>
-              <p className="text-[10px] text-zinc-500">
-                من خلال تفعيل الوردية المالية، سيتم تمكين موظفي الاستقبال لتسجيل ودعم الحجوزات، تحصيل المبالغ، وإصدار الفواتير الفردية للسرير المشترك أو الغرفة بالكامل.
-              </p>
-              <div className="flex gap-2">
-                <button 
-                  type="submit"
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 rounded text-xs transition"
-                >
-                  فتح الصندوق والبدء
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => setShowShiftModal(false)}
-                  className="px-4 bg-zinc-850 border border-zinc-700 text-zinc-400 text-xs rounded hover:bg-zinc-800 transition"
-                >
-                  إلغاء
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ShiftOpenModal
+          openingBalance={shiftOpeningBalance}
+          onOpeningBalanceChange={setShiftOpeningBalance}
+          onSubmit={handleOpenShift}
+          onClose={() => setShowShiftModal(false)}
+        />
       )}
 
-      {/* MODAL: Close Shift settlement and cash calculation */}
       {showCloseShiftModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-          <div className="bg-[#1A1D23] border border-zinc-700 rounded-lg max-w-sm w-full p-5 space-y-4">
-            <div className="flex justify-between items-start pb-2 border-b border-zinc-800">
-              <h3 className="font-black text-sm text-white">إغلاق وتسوية وردية الصندوق</h3>
-              <button onClick={() => setShowCloseShiftModal(false)} className="text-zinc-500 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            
-            {activeShift && (
-              <div className="p-3 bg-[#121419] rounded border border-zinc-800 space-y-1 text-xs">
-                <div className="flex justify-between"><span className="text-zinc-400">العهدة الابتدائية:</span><span className="text-white font-bold">{activeShift.openingBalance} ج.م</span></div>
-                <div className="flex justify-between"><span className="text-zinc-400">التحصيلات:</span><span className="text-emerald-400 font-bold">+{activeShift.paymentsReceived} ج.م</span></div>
-                <div className="flex justify-between"><span className="text-zinc-400">المسحوبات:</span><span className="text-rose-400 font-bold">-{activeShift.withdrawals} ج.م</span></div>
-                <div className="pt-1.5 border-t border-zinc-800 flex justify-between font-bold text-indigo-300">
-                  <span>العهدة المتوقعة بالصندوق:</span>
-                  <span>{activeShift.expectedCash} ج.م</span>
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleCloseShift} className="space-y-4">
-              <div>
-                <label className="text-[11px] text-zinc-400 block mb-1">المبلغ الفعلي الحقيقي الموجود بأدراج الصندوق (ج.م):</label>
-                <input 
-                  type="number" 
-                  required
-                  value={shiftClosingBalance}
-                  onChange={(e) => setShiftClosingBalance(e.target.value)}
-                  className="w-full bg-[#121419] border border-zinc-700 rounded px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
-                  placeholder="أدخل المبلغ الفعلي للمطابقة"
-                />
-              </div>
-              <p className="text-[10px] text-zinc-500">
-                سيقوم النظام تلقائياً وبشكل دوري بحساب العجز أو الزيادة في العهدة وتسجيل الإغلاق بأمان.
-              </p>
-              <div className="flex gap-2">
-                <button 
-                  type="submit"
-                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2 rounded text-xs transition"
-                >
-                  تأكيد الإغلاق والتسليم
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => setShowCloseShiftModal(false)}
-                  className="px-4 bg-zinc-850 border border-zinc-700 text-zinc-400 text-xs rounded hover:bg-zinc-800 transition"
-                >
-                  إلغاء
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <CloseShiftModal
+          activeShift={activeShift}
+          closingBalance={shiftClosingBalance}
+          onClosingBalanceChange={setShiftClosingBalance}
+          onSubmit={handleCloseShift}
+          onClose={() => setShowCloseShiftModal(false)}
+        />
       )}
 
-      {/* MODAL: Record withdrawing daily expenses */}
       {showWithdrawalModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-          <div className="bg-[#1A1D23] border border-zinc-700 rounded-lg max-w-sm w-full p-5 space-y-4">
-            <div className="flex justify-between items-start pb-2 border-b border-zinc-800">
-              <h3 className="font-black text-sm text-white">تسجيل مسحوبات / مصروفات يومية</h3>
-              <button onClick={() => setShowWithdrawalModal(false)} className="text-zinc-500 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleAddWithdrawal} className="space-y-4">
-              <div>
-                <label className="text-[11px] text-zinc-400 block mb-1">قيمة المصروف المطلوب سحبه (ج.م):</label>
-                <input 
-                  type="number" 
-                  required
-                  value={withdrawalAmount}
-                  onChange={(e) => setWithdrawalAmount(e.target.value)}
-                  className="w-full bg-[#121419] border border-zinc-700 rounded px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
-                  placeholder="مثال: 150"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] text-zinc-400 block mb-1">سبب صرف واستخدام العهدة المالية:</label>
-                <textarea 
-                  required
-                  value={withdrawalReason}
-                  onChange={(e) => setWithdrawalReason(e.target.value)}
-                  className="w-full bg-[#121419] border border-zinc-700 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 h-20"
-                  placeholder="يرجى كتابة الشرح بالتفصيل لغرض الحوكمة والتدقيق، مثال: توريدات ونثرية..."
-                ></textarea>
-              </div>
-              <div className="flex gap-2">
-                <button 
-                  type="submit"
-                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded text-xs transition"
-                >
-                  قيد المسحوبات المباشرة
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => setShowWithdrawalModal(false)}
-                  className="px-4 bg-zinc-850 border border-zinc-700 text-zinc-400 text-xs rounded hover:bg-zinc-800 transition"
-                >
-                  إلغاء
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <WithdrawalModal
+          amount={withdrawalAmount}
+          onAmountChange={setWithdrawalAmount}
+          reason={withdrawalReason}
+          onReasonChange={setWithdrawalReason}
+          onSubmit={handleAddWithdrawal}
+          onClose={() => setShowWithdrawalModal(false)}
+        />
       )}
 
-      {/* MODAL: Active Checkout Options dialog */}
       {checkoutBooking && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-          <div className="bg-[#1A1D23] border border-zinc-700 rounded-lg max-w-sm w-full p-5 space-y-4">
-            <div className="flex justify-between items-start pb-2 border-b border-zinc-800">
-              <h3 className="font-black text-sm text-white">إنهاء إقامة زائر وتسجيل المغادرة</h3>
-              <button onClick={() => setCheckoutBooking(null)} className="text-zinc-500 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            
-            <div className="space-y-2 text-xs">
-              <p className="text-zinc-400">يرجى مراجعة بيانات نزيل الحساب قبل إصدار الفاتورة المنفصلة:</p>
-              <div className="bg-[#121419] p-3 rounded border border-zinc-800 space-y-1">
-                <div>الاسم: <strong className="text-white">{checkoutBooking.guest.fullName}</strong></div>
-                <div>رقم الغرفة: <strong className="text-white">{checkoutBooking.roomId}</strong></div>
-                {checkoutBooking.bookingType === 'shared_bed' && (
-                  <div>حجز سرير: <strong className="text-white">سرير رقم {Number(checkoutBooking.bedIndex) + 1}</strong></div>
-                )}
-                <div>فترة الإقامة: <strong className="text-zinc-300">{checkoutBooking.checkInDate} إلى {checkoutBooking.checkOutDate}</strong></div>
-                <div className="pt-2 border-t border-zinc-800 mt-2 flex justify-between text-sm font-black text-emerald-400 font-mono">
-                  <span>إجمالي الحساب المستحق للتصفية:</span>
-                  <span>{checkoutBooking.totalAmount} ج.م</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <label className="text-[11px] text-zinc-400 block font-bold">طريقة تحصيل وتصفية الأموال المقبولة:</label>
-              <div className="grid grid-cols-3 gap-2">
-                <button 
-                  onClick={() => setCheckoutPaymentMethod('cash')}
-                  className={`py-2 rounded font-bold border text-xs transition ${checkoutPaymentMethod === 'cash' ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-[#121419] border-zinc-850 text-zinc-400'}`}
-                >
-                  نقدي (كاش)
-                </button>
-                <button 
-                  onClick={() => setCheckoutPaymentMethod('instapay')}
-                  className={`py-2 rounded font-bold border text-xs transition ${checkoutPaymentMethod === 'instapay' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-[#121419] border-zinc-850 text-indigo-400'}`}
-                >
-                  أنستاباي
-                </button>
-                <button 
-                  onClick={() => setCheckoutPaymentMethod('wallet')}
-                  className={`py-2 rounded font-bold border text-xs transition ${checkoutPaymentMethod === 'wallet' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-[#121419] border-zinc-850 text-indigo-400'}`}
-                >
-                  محفظة مالية
-                </button>
-              </div>
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <button 
-                onClick={() => handleCheckout(checkoutBooking.id)}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 rounded text-xs transition flex items-center justify-center gap-1"
-              >
-                <Check className="w-4 h-4" />
-                تحصيل وتصفية الحساب
-              </button>
-              <button 
-                onClick={() => setCheckoutBooking(null)}
-                className="px-4 bg-zinc-850 border border-zinc-700 text-zinc-400 text-xs rounded hover:bg-zinc-800 transition"
-              >
-                تراجع
-              </button>
-            </div>
-          </div>
-        </div>
+        <CheckoutModal
+          booking={checkoutBooking}
+          paymentMethod={checkoutPaymentMethod}
+          onPaymentMethodChange={setCheckoutPaymentMethod}
+          onConfirm={() => handleCheckout(checkoutBooking.id)}
+          onClose={() => setCheckoutBooking(null)}
+        />
       )}
 
-      {/* PRINTABLE WORKSPACE: Individual receipt invoice generator overlay */}
+      {showRoomFormModal && (
+        <RoomFormModal
+          editingRoom={editingRoom}
+          roomForm={roomForm}
+          onRoomFormChange={setRoomForm}
+          onSubmit={handleSaveRoom}
+          onClose={() => setShowRoomFormModal(false)}
+        />
+      )}
+
+      {deletingRoom && (
+        <DeleteRoomModal
+          room={deletingRoom}
+          onConfirm={handleDeleteRoom}
+          onClose={() => setDeletingRoom(null)}
+        />
+      )}
+
       {viewingInvoice && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-50 p-4 overflow-y-auto backdrop-blur-xs">
-          <div className="bg-[#1A1D23] border border-zinc-700 rounded-lg max-w-md w-full p-6 space-y-4 print-invoice-card relative">
-            
-            {/* Control bar */}
-            <div className="flex justify-between items-center pb-3 border-b border-zinc-800 print:hidden">
-              <h3 className="font-black text-sm text-white flex items-center gap-1.5">
-                <Check className="text-emerald-400 w-4 h-4" />
-                <span>إيصال تصفية حساب الفاتورة المعتمد</span>
-              </h3>
-              <div className="flex gap-1.5">
-                <button 
-                  onClick={() => handlePrint(viewingInvoice.id)}
-                  className="bg-[#242A36] border border-zinc-700 text-white text-[11px] font-bold px-2.5 py-1.5 rounded flex items-center gap-1"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  طباعة الإيصال
-                </button>
-                <button onClick={() => setViewingInvoice(null)} className="text-zinc-500 hover:text-white p-1">
-                  <X className="w-4.5 h-4.5" />
-                </button>
-              </div>
-            </div>
+        <InvoiceModal
+          invoice={viewingInvoice}
+          onPrint={handlePrint}
+          onClose={() => setViewingInvoice(null)}
+        />
+      )}
 
-            {/* Print Container area */}
-            <div id={`invoice-print-area-${viewingInvoice.id}`} className="text-zinc-850 bg-white p-6 rounded shadow-inner text-xs font-sans print:p-0 print:shadow-none">
-              
-              {/* Hotel Header block */}
-              <div className="text-center pb-4 border-b border-zinc-300">
-                <h4 className="text-base font-black text-zinc-900">نزيل لفروق حجز وإقامة الفنادق والسكن المشترك</h4>
-                <p className="text-[10px] text-zinc-500">العنوان: طوابق الطابق السابع (701-749) | القاهرة، جمهورية مصر العربية</p>
-                <p className="text-[9px] text-zinc-400 mt-1">تاريخ الإصدار: {new Date(viewingInvoice.createdAt).toLocaleString('ar-EG')}</p>
-              </div>
-
-              {/* Bill to metadata */}
-              <div className="py-4 space-y-2 border-b border-zinc-200 text-[11px] text-zinc-800">
-                <div className="flex justify-between">
-                  <span>موجّه إلى النزيل:</span>
-                  <span className="font-bold text-zinc-950">{viewingInvoice.guestName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>الرقم القومي (14 رقماً):</span>
-                  <span className="font-mono">{viewingInvoice.nationalId}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>حساب المبيت لغرفة:</span>
-                  <span className="font-bold text-zinc-950">
-                    غرفة {viewingInvoice.roomId} 
-                    {viewingInvoice.bookingType === 'shared_bed' ? ` (سرير فردي رقم ${Number(viewingInvoice.bedIndex) + 1})` : " (غرفة بالكامل)"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>من تاريخ الدخول:</span>
-                  <span>{viewingInvoice.checkInDate}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>إلى تاريخ المغادرة:</span>
-                  <span>{viewingInvoice.checkOutDate}</span>
-                </div>
-              </div>
-
-              {/* Total calculations */}
-              <div className="pt-4 space-y-3">
-                <div className="flex justify-between text-zinc-700">
-                  <span>طريقة سداد الرسوم:</span>
-                  <span className="font-bold">
-                    {viewingInvoice.paymentMethod === 'cash' ? 'نقدي (كاش)' : viewingInvoice.paymentMethod === 'instapay' ? 'إنستاباي (InstaPay)' : 'محفظة إلكترونية'}
-                  </span>
-                </div>
-
-                <div className="p-3 bg-zinc-100 rounded border border-zinc-200 flex justify-between items-center">
-                  <span className="text-xs font-extrabold text-zinc-800">إجمالي المبلغ المسدد والذمة المالية:</span>
-                  <span className="text-lg font-black text-zinc-950 font-mono">{viewingInvoice.amount} ج.م</span>
-                </div>
-              </div>
-
-              {/* Signatures */}
-              <div className="mt-8 pt-6 border-t border-zinc-200 flex justify-between text-[10px] text-zinc-500">
-                <div className="text-right">توقيع موظف الاستقبال: _______________</div>
-                <div className="text-left">ختم الفندق الرسمي المعتمد</div>
-              </div>
-
-            </div>
-
-            <p className="text-center text-[10px] text-zinc-500 print:hidden">
-              انقر على &quot;طباعة الإيصال&quot; لإرسال الأمر إلى الطابعة الفندقية مباشرة.
-            </p>
-          </div>
-        </div>
+      {showReportsModal && (
+        <ReportsModal
+          mode={reportMode}
+          onModeChange={setReportMode}
+          date={reportDate}
+          onDateChange={setReportDate}
+          month={reportMonth}
+          onMonthChange={setReportMonth}
+          loading={reportLoading}
+          error={reportError}
+          data={reportData}
+          onClose={() => setShowReportsModal(false)}
+        />
       )}
 
       {/* High Density Layout Footer bar */}
-      <footer className="h-10 bg-[#14161C] border-t border-white/5 flex items-center px-6 justify-between text-[11px] font-mono text-zinc-500 shrink-0 z-10 select-none">
+      <footer className="h-10 bg-[var(--surface-sunken)] border-t border-[var(--border-subtle)] flex items-center px-6 justify-between text-[11px] font-mono text-zinc-500 shrink-0 z-10 select-none">
         <div>مستضيف النظام: <span className="text-zinc-300">خوادم Node.js HMS</span></div>
         <div className="flex gap-6">
-          <div>النظام الداخلي: <span className="text-zinc-300">علائقي علوي 47 غرفة</span></div>
+          <div>النظام الداخلي: <span className="text-zinc-300">إجمالي {data.rooms?.length || 0} غرفة</span></div>
           <div>سرعة استجابة العمليات: <span className="text-emerald-500">لحظية (25 ملي ثانية)</span></div>
         </div>
         <div className="flex items-center gap-1.5 font-bold">
           <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
-          <span className="text-[#E0E2E6]">حالة النظام الفندقي: جاهز للتسكين اليومي</span>
+          <span className="text-[var(--text-strong)]">حالة النظام الفندقي: جاهز للتسكين اليومي</span>
         </div>
       </footer>
 
