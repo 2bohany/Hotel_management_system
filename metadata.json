@@ -1,0 +1,6 @@
+{
+  "name": "نزيل - نظام إدارة الفنادق",
+  "description": "نظام ذكي متكامل لإدارة الفنادق، السكن المشترك وحجز الأسرة، التسعير الديناميكي، وإدارة الخزينة والورديات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
