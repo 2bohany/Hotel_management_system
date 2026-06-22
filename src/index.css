@@ -31,3 +31,15 @@ html.light {
 html, body {
   background-color: var(--app-bg);
 }
+
+/* Dark theme's native calendar icon is black by default and invisible on dark inputs */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  cursor: pointer;
+}
+
+html.light input[type="date"]::-webkit-calendar-picker-indicator,
+html.light input[type="month"]::-webkit-calendar-picker-indicator {
+  filter: none;
+}

@@ -37,6 +37,22 @@ export function updateRoom(roomId: number, fields: Omit<Room, 'id'>) {
   `).run({ ...fields, id: roomId });
 }
 
+// Renames a room's id (room number) while keeping its booking history intact.
+// Inserts the new row, repoints bookings to it, then drops the old row — in that
+// order — so the bookings.room_id foreign key is never left dangling mid-transaction.
+export function renameRoom(oldRoomId: number, newRoomId: number, fields: Omit<Room, 'id'>) {
+  const db = getDb();
+  const rename = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO rooms (id, floor, type, capacity, price_full_daily, price_full_corporate, price_full_monthly, price_bed_daily, price_bed_corporate, price_bed_monthly)
+      VALUES (@id, @floor, @type, @capacity, @price_full_daily, @price_full_corporate, @price_full_monthly, @price_bed_daily, @price_bed_corporate, @price_bed_monthly)
+    `).run({ id: newRoomId, ...fields });
+    db.prepare('UPDATE bookings SET room_id = ? WHERE room_id = ?').run(newRoomId, oldRoomId);
+    db.prepare('DELETE FROM rooms WHERE id = ?').run(oldRoomId);
+  });
+  rename();
+}
+
 export function roomHasBookings(roomId: number): boolean {
   const row = getDb().prepare('SELECT COUNT(*) as count FROM bookings WHERE room_id = ?').get(roomId) as { count: number };
   return row.count > 0;

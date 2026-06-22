@@ -42,6 +42,7 @@ import RoomFormModal from './components/RoomFormModal';
 import DeleteRoomModal from './components/DeleteRoomModal';
 import InvoiceModal from './components/InvoiceModal';
 import ReportsModal from './components/ReportsModal';
+import DateField from './components/DateField';
 
 // Converts Arabic-Indic (٠-٩) and Persian (۰-۹) digits to Western digits (0-9),
 // so numeric fields work whether the guest types on an Arabic or Latin keyboard.
@@ -151,6 +152,8 @@ export default function App() {
     invoices: Invoice[];
     withdrawals: Withdrawal[];
     newBookingsCount: number;
+    cancelledBookings: Booking[];
+    cancelledCount: number;
     totalRevenue: number;
     totalWithdrawals: number;
     netCash: number;
@@ -254,7 +257,7 @@ export default function App() {
 
   // Helpers to fetch room statuses
   const getRoomBookings = (roomId: number) => {
-    return data.bookings?.filter(b => b.roomId === roomId && b.status !== 'checked_out') || [];
+    return data.bookings?.filter(b => b.roomId === roomId && b.status !== 'checked_out' && b.status !== 'cancelled') || [];
   };
 
   const getRoomStatus = (room: Room) => {
@@ -448,26 +451,7 @@ export default function App() {
     }
   };
 
-  // Delete a single invoice record
-  const handleDeleteInvoice = async (invoiceId: string) => {
-    if (!window.confirm('هل أنت متأكد من حذف هذه الفاتورة؟ لا يمكن التراجع عن هذا الإجراء.')) return;
-    try {
-      const res = await fetch('/api/hms/invoices/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invoiceId })
-      });
-      const resJson = await res.json();
-      if (!res.ok) throw new Error(resJson.error);
-
-      triggerSuccess('تم حذف الفاتورة بنجاح.');
-      fetchHMSData();
-    } catch (err: any) {
-      triggerError(err.message);
-    }
-  };
-
-  // Checkout and Invoice settlement handler
+// Checkout and Invoice settlement handler
   const handleCheckout = async (bookingId: string) => {
     try {
       const res = await fetch('/api/hms/bookings/checkout', {
@@ -481,6 +465,29 @@ export default function App() {
       triggerSuccess(`تمت تصفية الحساب بنجاح وإصدار الفاتورة الفردية بنجاح.`);
       setViewingInvoice(resJson.invoice);
       setCheckoutBooking(null);
+      fetchHMSData();
+    } catch (err: any) {
+      triggerError(err.message);
+    }
+  };
+
+  // Cancel a reservation with no payment involved (e.g. guest didn't like the room and wants to leave)
+  const handleCancelBooking = async (booking: Booking) => {
+    const confirmMsg = booking.status === 'checked_in'
+      ? 'هل أنت متأكد من إلغاء هذا الحجز؟ سيتم إخراج النزيل من الغرفة بدون تحصيل أي مبلغ أو إصدار فاتورة.'
+      : 'هل أنت متأكد من إلغاء هذا الحجز المحجوز مسبقاً؟ لن يتم تحصيل أي مبلغ.';
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      const res = await fetch('/api/hms/bookings/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingId: booking.id })
+      });
+      const resJson = await res.json();
+      if (!res.ok) throw new Error(resJson.error);
+
+      triggerSuccess('تم إلغاء الحجز وتحرير الغرفة بدون أي تحصيل مالي.');
       fetchHMSData();
     } catch (err: any) {
       triggerError(err.message);
@@ -515,10 +522,11 @@ export default function App() {
     e.preventDefault();
     try {
       const endpoint = editingRoom ? '/api/hms/rooms/update' : '/api/hms/rooms/create';
+      const body = editingRoom ? { ...roomForm, currentId: editingRoom.id } : roomForm;
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(roomForm)
+        body: JSON.stringify(body)
       });
       const resJson = await res.json();
       if (!res.ok) throw new Error(resJson.error);
@@ -576,15 +584,39 @@ export default function App() {
     }
   };
 
+  // Derives a business-meaningful status label/color for a booking, accounting for
+  // dates that have already passed (overstay, missed arrival) rather than just the raw status
+  const getBookingStatusInfo = (booking: Booking) => {
+    const today = toWesternDigits(new Date().toISOString().split('T')[0]);
+    if (booking.status === 'reserved') {
+      if (booking.checkInDate > today) {
+        return { label: 'حجز قادم', className: 'bg-sky-500/15 text-sky-400 border-sky-500/10' };
+      }
+      return { label: 'تأخر في تسجيل الوصول', className: 'bg-rose-500/15 text-rose-400 border-rose-500/10' };
+    }
+    if (booking.status === 'checked_in') {
+      if (booking.checkOutDate < today) {
+        return { label: 'تجاوز موعد المغادرة', className: 'bg-rose-500/15 text-rose-400 border-rose-500/10' };
+      }
+      if (booking.checkOutDate === today) {
+        return { label: 'يغادر اليوم', className: 'bg-amber-500/15 text-amber-400 border-amber-500/10' };
+      }
+      return { label: 'مقيم بالداخل', className: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/10' };
+    }
+    return { label: 'محجوز مؤقت', className: 'bg-amber-500/15 text-amber-400 border-amber-500/10' };
+  };
+
   // Global search filtering mechanism
   const getFilteredBookings = () => {
     if (!searchQuery.trim()) return [];
     const query = toWesternDigits(searchQuery.toLowerCase().trim());
     return data.bookings?.filter(b =>
-      b.guest.fullName.toLowerCase().includes(query) ||
-      b.guest.phone.includes(query) ||
-      b.guest.nationalId.includes(query) ||
-      b.roomId.toString().includes(query)
+      b.status !== 'checked_out' && b.status !== 'cancelled' && (
+        b.guest.fullName.toLowerCase().includes(query) ||
+        b.guest.phone.includes(query) ||
+        b.guest.nationalId.includes(query) ||
+        b.roomId.toString().includes(query)
+      )
     ) || [];
   };
 
@@ -847,13 +879,6 @@ export default function App() {
                       <span className="font-bold text-[var(--text-strong)] text-right truncate max-w-[120px]">{inv.guestName}</span>
                       <div className="flex items-center gap-1.5">
                         <span className="text-emerald-400 font-bold font-mono">{inv.amount} ج.م</span>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleDeleteInvoice(inv.id); }}
-                          className="text-zinc-500 hover:text-rose-400 transition shrink-0"
-                          title="حذف الفاتورة"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
                       </div>
                     </div>
                     <div className="flex justify-between text-[10px] text-zinc-500">
@@ -869,12 +894,16 @@ export default function App() {
           </div>
 
           {/* Quick Database Refresher Action */}
-          <button 
-            onClick={fetchHMSData}
-            className="w-full bg-[var(--surface)] border border-[var(--border)]/60 text-[var(--text-faint)] hover:text-[var(--text-strong)] transition font-bold py-1.5 text-xs rounded flex items-center justify-center gap-1.5"
+          <button
+            onClick={async () => {
+              await fetchHMSData();
+              setSuccessMsg('تم تحديث قاعدة البيانات بنجاح.');
+            }}
+            disabled={loading}
+            className="w-full bg-[var(--surface)] border border-[var(--border)]/60 text-[var(--text-faint)] hover:text-[var(--text-strong)] transition font-bold py-1.5 text-xs rounded flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <RefreshCw className="w-4 h-4 text-indigo-400" />
-            <span>تحديث قاعدة البيانات</span>
+            <RefreshCw className={`w-4 h-4 text-indigo-400 ${loading ? 'animate-spin' : ''}`} />
+            <span>{loading ? 'جاري التحديث...' : 'تحديث قاعدة البيانات'}</span>
           </button>
         </aside>
 
@@ -896,6 +925,7 @@ export default function App() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                   {activeFilteredResult.map(booking => {
                     const room = data.rooms.find(r => r.id === booking.roomId);
+                    const statusInfo = getBookingStatusInfo(booking);
                     return (
                       <div 
                         key={booking.id}
@@ -919,8 +949,8 @@ export default function App() {
                           </div>
                         </div>
                         <div className="flex flex-col items-end justify-between">
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/10 font-bold uppercase">
-                            {booking.status === 'checked_in' ? 'مقيم بالداخل' : 'محجوز مؤقت'}
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold uppercase ${statusInfo.className}`}>
+                            {statusInfo.label}
                           </span>
                           <span className="font-mono text-emerald-400 font-bold mt-1">{booking.totalAmount} ج.م</span>
                         </div>
@@ -1077,14 +1107,23 @@ export default function App() {
                         <div className="text-[10px] text-[var(--text-faint)] mt-1">تاريخ الميلاد: {booking.guest.dob} | الرقم القومي: {booking.guest.nationalId}</div>
                         <div className="text-[10px] text-[var(--text-faint)]">الهاتف: {booking.guest.phone}</div>
                         
-                        <div className="mt-2.5 pt-2 border-t border-[var(--border-soft)]/80 flex items-center justify-between text-[10px]">
+                        <div className="mt-2.5 pt-2 border-t border-[var(--border-soft)]/80 flex items-center justify-between text-[10px] gap-1.5">
                           <div className="text-rose-400">تاريخ الخروج: {booking.checkOutDate}</div>
-                          <button 
-                            onClick={() => setCheckoutBooking(booking)}
-                            className="bg-rose-500/20 hover:bg-rose-600 border border-rose-500/40 text-rose-300 hover:text-white px-2 py-1 rounded text-[9px] font-bold font-sans tracking-wide transition-all"
-                          >
-                            تسجيل المغادرة (تفويت الحساب)
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleCancelBooking(booking)}
+                              title="إلغاء الحجز بدون دفع (مثلاً: لم تعجب الغرفة النزيل)"
+                              className="bg-zinc-700/30 hover:bg-zinc-600 border border-zinc-600/50 text-zinc-400 hover:text-white px-2 py-1 rounded text-[9px] font-bold font-sans tracking-wide transition-all"
+                            >
+                              إلغاء الحجز
+                            </button>
+                            <button
+                              onClick={() => setCheckoutBooking(booking)}
+                              className="bg-rose-500/20 hover:bg-rose-600 border border-rose-500/40 text-rose-300 hover:text-white px-2 py-1 rounded text-[9px] font-bold font-sans tracking-wide transition-all"
+                            >
+                              تسجيل المغادرة (تفويت الحساب)
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -1255,12 +1294,11 @@ export default function App() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="text-[9px] text-zinc-500 block mb-0.5">تاريخ الميلاد:</label>
-                      <input 
-                        type="date" 
+                      <DateField
                         required
                         value={guestDob}
-                        onChange={(e) => setGuestDob(e.target.value)}
-                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"
+                        onChange={setGuestDob}
+                        className="w-full"
                       />
                     </div>
                     <div>
@@ -1306,6 +1344,23 @@ export default function App() {
                       <option value="الغربية">الغربية</option>
                       <option value="البحيرة">البحيرة</option>
                       <option value="دمياط">دمياط</option>
+                      <option value="بورسعيد">بورسعيد</option>
+                      <option value="الإسماعيلية">الإسماعيلية</option>
+                      <option value="السويس">السويس</option>
+                      <option value="شمال سيناء">شمال سيناء</option>
+                      <option value="جنوب سيناء">جنوب سيناء</option>
+                      <option value="كفر الشيخ">كفر الشيخ</option>
+                      <option value="الفيوم">الفيوم</option>
+                      <option value="بني سويف">بني سويف</option>
+                      <option value="المنيا">المنيا</option>
+                      <option value="أسيوط">أسيوط</option>
+                      <option value="سوهاج">سوهاج</option>
+                      <option value="قنا">قنا</option>
+                      <option value="الأقصر">الأقصر</option>
+                      <option value="أسوان">أسوان</option>
+                      <option value="البحر الأحمر">البحر الأحمر</option>
+                      <option value="الوادي الجديد">الوادي الجديد</option>
+                      <option value="مطروح">مطروح</option>
                       <option value="خارج مصر">أجنبي / مغترب</option>
                     </select>
                   </div>
@@ -1328,22 +1383,20 @@ export default function App() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="text-[9px] text-zinc-500 block mb-0.5">تاريخ الدخول:</label>
-                      <input 
-                        type="date" 
+                      <DateField
                         required
                         value={checkInDate}
-                        onChange={(e) => setCheckInDate(e.target.value)}
-                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 font-sans"
+                        onChange={setCheckInDate}
+                        className="w-full"
                       />
                     </div>
                     <div>
                       <label className="text-[9px] text-zinc-500 block mb-0.5">تاريخ الخروج:</label>
-                      <input 
-                        type="date" 
+                      <DateField
                         required
                         value={checkOutDate}
-                        onChange={(e) => setCheckOutDate(e.target.value)}
-                        className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 font-sans"
+                        onChange={setCheckOutDate}
+                        className="w-full"
                       />
                     </div>
                   </div>

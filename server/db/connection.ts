@@ -47,7 +47,8 @@ const SCHEMA = `
     rate_value REAL NOT NULL,
     total_amount REAL NOT NULL,
     status TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    cancelled_at TEXT
   );
 
   CREATE TABLE IF NOT EXISTS invoices (
@@ -104,6 +105,12 @@ export function initDb(dbFilePath: string) {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
+
+  // Migration: older database files predate the cancelled_at column
+  const bookingColumns = db.prepare("PRAGMA table_info(bookings)").all() as { name: string }[];
+  if (!bookingColumns.some(c => c.name === 'cancelled_at')) {
+    db.exec('ALTER TABLE bookings ADD COLUMN cancelled_at TEXT');
+  }
 }
 
 export function getDb(): Database.Database {

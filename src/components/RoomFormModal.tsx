@@ -45,12 +45,14 @@ export default function RoomFormModal({ editingRoom, roomForm, onRoomFormChange,
               <input
                 type="number"
                 required
-                disabled={!!editingRoom}
                 value={roomForm.id}
                 onChange={(e) => onRoomFormChange({ ...roomForm, id: e.target.value })}
-                className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-3 py-2 text-sm text-[var(--text-strong)] font-mono focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-3 py-2 text-sm text-[var(--text-strong)] font-mono focus:outline-none focus:border-indigo-500"
                 placeholder="مثال: 750"
               />
+              {editingRoom && (
+                <p className="text-[9px] text-amber-500/80 mt-1">تغيير رقم الغرفة سينقل كل سجلات الحجوزات المرتبطة بها للرقم الجديد.</p>
+              )}
             </div>
             <div>
               <label className="text-[11px] text-[var(--text-faint)] block mb-1">الطابق:</label>

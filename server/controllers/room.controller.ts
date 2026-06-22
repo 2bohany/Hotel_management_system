@@ -68,14 +68,25 @@ export function createRoom(req: Request, res: Response) {
   res.status(201).json({ success: true, room: newRoom });
 }
 
-// Edit an existing room's type/capacity/pricing (room number is immutable)
+// Edit an existing room's number/type/capacity/pricing.
+// `currentId` identifies which room to edit; `id` is the (possibly new) room number.
 export function updateRoom(req: Request, res: Response) {
-  const { id } = req.body;
-  const roomId = Number(id);
+  const { currentId, id } = req.body;
+  const oldRoomId = Number(currentId);
+  const newRoomId = Number(id);
 
-  const existing = roomModel.getRoom(roomId);
+  const existing = roomModel.getRoom(oldRoomId);
   if (!existing) {
     return res.status(404).json({ error: "الغرفة غير موجودة." });
+  }
+
+  if (!id || isNaN(newRoomId) || newRoomId <= 0) {
+    return res.status(400).json({ error: "رقم الغرفة مطلوب ويجب أن يكون عدداً صحيحاً صالحاً." });
+  }
+
+  // Room number changed — block the update entirely if another room already owns that number
+  if (newRoomId !== oldRoomId && roomModel.getRoom(newRoomId)) {
+    return res.status(400).json({ error: `لا يمكنك تغيير رقم الغرفة إلى (${newRoomId}) لأنه مستخدم بالفعل في غرفة أخرى.` });
   }
 
   const { fields, error } = parseRoomFields(req.body);
@@ -83,9 +94,13 @@ export function updateRoom(req: Request, res: Response) {
     return res.status(400).json({ error });
   }
 
-  roomModel.updateRoom(roomId, fields);
+  if (newRoomId !== oldRoomId) {
+    roomModel.renameRoom(oldRoomId, newRoomId, fields);
+  } else {
+    roomModel.updateRoom(oldRoomId, fields);
+  }
 
-  res.json({ success: true, room: { id: roomId, ...fields } });
+  res.json({ success: true, room: { id: newRoomId, ...fields } });
 }
 
 // Delete a room (blocked if it has any booking history to preserve data integrity)

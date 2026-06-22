@@ -22,6 +22,7 @@ export function mapBookingRow(row: any): Booking {
     totalAmount: row.total_amount,
     status: row.status,
     createdAt: row.created_at,
+    cancelledAt: row.cancelled_at,
   };
 }
 
@@ -36,8 +37,8 @@ export function getBooking(bookingId: string): Booking | undefined {
 
 export function getOverlappingBookings(roomId: number, excludeBookingId: string | null): Booking[] {
   const rows = excludeBookingId
-    ? getDb().prepare("SELECT * FROM bookings WHERE room_id = ? AND status != 'checked_out' AND id != ?").all(roomId, excludeBookingId)
-    : getDb().prepare("SELECT * FROM bookings WHERE room_id = ? AND status != 'checked_out'").all(roomId);
+    ? getDb().prepare("SELECT * FROM bookings WHERE room_id = ? AND status NOT IN ('checked_out', 'cancelled') AND id != ?").all(roomId, excludeBookingId)
+    : getDb().prepare("SELECT * FROM bookings WHERE room_id = ? AND status NOT IN ('checked_out', 'cancelled')").all(roomId);
   return (rows as any[]).map(mapBookingRow);
 }
 
@@ -70,8 +71,10 @@ export function setBookingStatus(bookingId: string, status: Booking['status']) {
   getDb().prepare('UPDATE bookings SET status = ? WHERE id = ?').run(status, bookingId);
 }
 
-export function deleteBooking(bookingId: string) {
-  getDb().prepare('DELETE FROM bookings WHERE id = ?').run(bookingId);
+// Cancels a booking with no payment, recording when the cancellation happened
+// (separately from createdAt) so cancellation reports reflect the period it actually occurred in.
+export function cancelBookingRecord(bookingId: string, cancelledAt: string) {
+  getDb().prepare("UPDATE bookings SET status = 'cancelled', cancelled_at = ? WHERE id = ?").run(cancelledAt, bookingId);
 }
 
 // periodPrefix is "YYYY-MM-DD" for a daily report or "YYYY-MM" for a monthly report
@@ -79,4 +82,12 @@ export function countBookingsInPeriod(periodPrefix: string): number {
   return (getDb().prepare(
     'SELECT COUNT(*) as count FROM bookings WHERE substr(created_at, 1, ?) = ?'
   ).get(periodPrefix.length, periodPrefix) as { count: number }).count;
+}
+
+// Bookings cancelled (without payment) whose cancellation falls within the given period
+export function getCancelledBookingsInPeriod(periodPrefix: string): Booking[] {
+  const rows = getDb().prepare(
+    "SELECT * FROM bookings WHERE status = 'cancelled' AND substr(cancelled_at, 1, ?) = ?"
+  ).all(periodPrefix.length, periodPrefix);
+  return (rows as any[]).map(mapBookingRow);
 }

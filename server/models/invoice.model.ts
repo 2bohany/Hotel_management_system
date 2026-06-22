@@ -40,12 +40,3 @@ export function insertInvoice(invoice: Invoice) {
     VALUES (@id, @bookingId, @guestName, @nationalId, @roomId, @bookingType, @bedIndex, @checkInDate, @checkOutDate, @paymentMethod, @amount, @createdAt)
   `).run(invoice);
 }
-
-export function getInvoiceById(id: string): Invoice | undefined {
-  const row = getDb().prepare('SELECT * FROM invoices WHERE id = ?').get(id) as any;
-  return row ? mapInvoiceRow(row) : undefined;
-}
-
-export function deleteInvoice(id: string) {
-  getDb().prepare('DELETE FROM invoices WHERE id = ?').run(id);
-}

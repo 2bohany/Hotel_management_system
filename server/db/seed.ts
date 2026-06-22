@@ -108,7 +108,8 @@ function seedDemoData() {
       rateValue: 320,
       totalAmount: 1920,
       status: "checked_in",
-      createdAt: "2026-06-12T14:30:00Z"
+      createdAt: "2026-06-12T14:30:00Z",
+      cancelledAt: null
     },
     {
       id: "B-102",
@@ -133,7 +134,8 @@ function seedDemoData() {
       rateValue: 300,
       totalAmount: 600,
       status: "checked_in",
-      createdAt: "2026-06-14T15:10:00Z"
+      createdAt: "2026-06-14T15:10:00Z",
+      cancelledAt: null
     },
     {
       id: "B-103",
@@ -158,7 +160,8 @@ function seedDemoData() {
       rateValue: 1300,
       totalAmount: 13000,
       status: "checked_in",
-      createdAt: "2026-06-10T12:00:00Z"
+      createdAt: "2026-06-10T12:00:00Z",
+      cancelledAt: null
     },
     {
       id: "B-104",
@@ -183,7 +186,8 @@ function seedDemoData() {
       rateValue: 350,
       totalAmount: 1050,
       status: "reserved",
-      createdAt: "2026-06-14T18:00:00Z"
+      createdAt: "2026-06-14T18:00:00Z",
+      cancelledAt: null
     }
   ];
   for (const booking of demoBookings) insertBooking(booking);

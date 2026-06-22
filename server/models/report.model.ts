@@ -5,7 +5,7 @@
 
 import { getInvoicesInPeriod } from './invoice.model';
 import { getWithdrawalsInPeriod } from './withdrawal.model';
-import { countBookingsInPeriod } from './booking.model';
+import { countBookingsInPeriod, getCancelledBookingsInPeriod } from './booking.model';
 
 // periodPrefix is "YYYY-MM-DD" for a daily report or "YYYY-MM" for a monthly report;
 // rows are matched by comparing created_at against that prefix length.
@@ -13,6 +13,7 @@ export function getReport(periodPrefix: string) {
   const invoices = getInvoicesInPeriod(periodPrefix);
   const withdrawals = getWithdrawalsInPeriod(periodPrefix);
   const newBookingsCount = countBookingsInPeriod(periodPrefix);
+  const cancelledBookings = getCancelledBookingsInPeriod(periodPrefix);
 
   const totalRevenue = invoices.reduce((sum, inv) => sum + inv.amount, 0);
   const totalWithdrawals = withdrawals.reduce((sum, w) => sum + w.amount, 0);
@@ -27,6 +28,8 @@ export function getReport(periodPrefix: string) {
     invoices,
     withdrawals,
     newBookingsCount,
+    cancelledBookings,
+    cancelledCount: cancelledBookings.length,
     totalRevenue,
     totalWithdrawals,
     netCash: totalRevenue - totalWithdrawals,

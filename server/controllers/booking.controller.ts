@@ -177,7 +177,8 @@ export function createBooking(req: Request, res: Response) {
     rateValue: finalRate,
     totalAmount,
     status: bookingStatus,
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    cancelledAt: null
   };
 
   bookingModel.insertBooking(newBooking);
@@ -236,7 +237,9 @@ export function checkoutBooking(req: Request, res: Response) {
   res.json({ success: true, invoice: newInvoice, booking });
 }
 
-// Clean up or delete booking (Only for simulation/receptionists mistakes)
+// Cancel a reservation with no payment involved (e.g. guest didn't like the room).
+// The booking is kept with status 'cancelled' (rather than deleted) so it still
+// shows up in reports, while no longer blocking the room/bed for new bookings.
 export function cancelBooking(req: Request, res: Response) {
   const { bookingId } = req.body;
 
@@ -249,8 +252,14 @@ export function cancelBooking(req: Request, res: Response) {
   if (booking.status === 'checked_out') {
     return res.status(400).json({ error: "لا يمكن حذف أو إلغاء حجز مكتمل تمت تسوية حسابه وإصدار فاتورته." });
   }
+  if (booking.status === 'cancelled') {
+    return res.status(400).json({ error: "هذا الحجز ملغى بالفعل." });
+  }
 
-  bookingModel.deleteBooking(bookingId);
+  const cancelledAt = new Date().toISOString();
+  bookingModel.cancelBookingRecord(bookingId, cancelledAt);
+  booking.status = 'cancelled';
+  booking.cancelledAt = cancelledAt;
 
-  res.json({ success: true });
+  res.json({ success: true, booking });
 }

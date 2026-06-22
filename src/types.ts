@@ -53,8 +53,9 @@ export interface Booking {
   rateType: RateType;
   rateValue: number; // Price per day or bed-day
   totalAmount: number; // Automatically calculated
-  status: 'checked_in' | 'reserved' | 'checked_out'; // Checked in, reserved (upcoming), checked out
+  status: 'checked_in' | 'reserved' | 'checked_out' | 'cancelled'; // Checked in, reserved (upcoming), checked out, cancelled (no payment)
   createdAt: string;
+  cancelledAt: string | null; // Set when status is 'cancelled', otherwise null
 }
 
 export interface Invoice {
