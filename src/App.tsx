@@ -35,7 +35,15 @@ import {
   Trash2,
   BarChart3,
   Sun,
-  Moon
+  Moon,
+  Wallet,
+  Receipt,
+  Clock,
+  BedDouble,
+  ArrowUpRight,
+  ArrowDownRight,
+  History,
+  DoorOpen
 } from 'lucide-react';
 import { Room, Booking, Invoice, Shift, Withdrawal, Guest, RateType, RoomType } from './types';
 import ShiftOpenModal from './components/ShiftOpenModal';
@@ -45,7 +53,9 @@ import CheckoutModal from './components/CheckoutModal';
 import RoomFormModal from './components/RoomFormModal';
 import DeleteRoomModal from './components/DeleteRoomModal';
 import InvoiceModal from './components/InvoiceModal';
-import ReportsModal from './components/ReportsModal';
+import ReportsPage from './components/ReportsPage';
+import GuestsPage from './components/GuestsPage';
+import WithdrawalsPage from './components/WithdrawalsPage';
 import DateField from './components/DateField';
 
 // Converts Arabic-Indic (٠-٩) and Persian (۰-۹) digits to Western digits (0-9),
@@ -84,6 +94,9 @@ export default function App() {
   }, [theme]);
 
   const muiTheme = useMemo(() => createAppTheme(theme), [theme]);
+
+  // Navigation State — which workspace page is currently shown
+  const [currentPage, setCurrentPage] = useState<'rooms' | 'cashier' | 'reports' | 'guests' | 'expenses'>('rooms');
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -150,7 +163,6 @@ export default function App() {
   const [viewingInvoice, setViewingInvoice] = useState<Invoice | null>(null);
 
   // Reports State (daily / monthly revenue & cash filters)
-  const [showReportsModal, setShowReportsModal] = useState(false);
   const [reportMode, setReportMode] = useState<'daily' | 'monthly'>('daily');
   const [reportDate, setReportDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportMonth, setReportMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -167,6 +179,10 @@ export default function App() {
   } | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
+
+  // Guests / visitors management State
+  const [guests, setGuests] = useState<Guest[]>([]);
+  const [guestsLoading, setGuestsLoading] = useState(false);
 
   // Load HMS comprehensive dataset
   const fetchHMSData = async () => {
@@ -188,6 +204,45 @@ export default function App() {
   useEffect(() => {
     fetchHMSData();
   }, []);
+
+  // Load every registered guest for the visitors management page
+  const fetchGuests = async () => {
+    try {
+      setGuestsLoading(true);
+      const res = await fetch('/api/hms/guests');
+      if (!res.ok) throw new Error('فشل تحميل قائمة النزلاء');
+      const json = await res.json();
+      setGuests(json.guests || []);
+    } catch (err: any) {
+      console.error(err);
+      triggerError('تعذر تحميل قائمة النزلاء من الخادم.');
+    } finally {
+      setGuestsLoading(false);
+    }
+  };
+
+  // Fetch guests whenever the visitors page is opened
+  useEffect(() => {
+    if (currentPage === 'guests') fetchGuests();
+  }, [currentPage]);
+
+  // Persist an edited guest profile, then refresh guests + bookings so the new
+  // details propagate everywhere the guest appears.
+  const handleSaveGuest = async (guest: Guest) => {
+    try {
+      const res = await fetch(`/api/hms/guests/${encodeURIComponent(guest.nationalId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(guest),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'فشل حفظ بيانات النزيل.');
+      await Promise.all([fetchGuests(), fetchHMSData()]);
+      triggerSuccess('تم تحديث بيانات النزيل بنجاح في جميع السجلات.');
+    } catch (err: any) {
+      triggerError(err.message);
+    }
+  };
 
   // Set default checkout values and validate types
   useEffect(() => {
@@ -260,6 +315,49 @@ export default function App() {
   };
 
   const activeShift = data.shifts?.find(s => s.status === 'open') || null;
+
+  // Transactions belonging to the currently open shift only. Invoices have no shift
+  // reference, so they're matched by being created at/after the shift start; withdrawals
+  // carry an explicit shiftId. When no shift is open (e.g. right after تقفيل الوردية),
+  // these are empty so the cashier ledger resets — historical data stays in Reports.
+  const shiftInvoices = useMemo(() => {
+    if (!activeShift) return [];
+    return (data.invoices || []).filter(i => i.createdAt >= activeShift.startTime);
+  }, [data.invoices, activeShift]);
+
+  const shiftWithdrawals = useMemo(() => {
+    if (!activeShift) return [];
+    return (data.withdrawals || []).filter(w => w.shiftId === activeShift.id);
+  }, [data.withdrawals, activeShift]);
+
+  // Unified financial ledger — merges the current shift's collected invoices (income)
+  // and withdrawals (expenses) into a single chronological stream for the cashier page.
+  const transactions = useMemo(() => {
+    const income = shiftInvoices.map(inv => ({
+      kind: 'income' as const,
+      id: inv.id,
+      title: inv.guestName,
+      subtitle: `غرفة ${inv.roomId} • ${inv.paymentMethod === 'cash' ? 'نقدي' : inv.paymentMethod === 'instapay' ? 'إنستاباي' : 'محفظة إلكترونية'}`,
+      amount: inv.amount,
+      createdAt: inv.createdAt,
+      invoice: inv,
+    }));
+    const expenses = shiftWithdrawals.map(w => ({
+      kind: 'expense' as const,
+      id: w.id,
+      title: w.reason || 'مصروف / مسحوب نقدي',
+      subtitle: 'مسحوب من الخزينة',
+      amount: w.amount,
+      createdAt: w.createdAt,
+      invoice: null,
+    }));
+    return [...income, ...expenses].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }, [shiftInvoices, shiftWithdrawals]);
+
+  const totalIncome = useMemo(() => shiftInvoices.reduce((s, i) => s + i.amount, 0), [shiftInvoices]);
+  const totalExpenses = useMemo(() => shiftWithdrawals.reduce((s, w) => s + w.amount, 0), [shiftWithdrawals]);
 
   // Helpers to fetch room statuses
   const getRoomBookings = (roomId: number) => {
@@ -628,9 +726,9 @@ export default function App() {
 
   const activeFilteredResult = getFilteredBookings();
 
-  // Fetch the daily/monthly report from the backend whenever the modal is open and the period changes
+  // Fetch the daily/monthly report from the backend whenever the reports page is open and the period changes
   useEffect(() => {
-    if (!showReportsModal) return;
+    if (currentPage !== 'reports') return;
     const period = reportMode === 'daily' ? reportDate : reportMonth;
     if (!period) return;
 
@@ -651,7 +749,7 @@ export default function App() {
       });
 
     return () => { cancelled = true; };
-  }, [showReportsModal, reportMode, reportDate, reportMonth]);
+  }, [currentPage, reportMode, reportDate, reportMonth]);
 
   // Print Invoice utility
   const handlePrint = (invoiceId: string) => {
@@ -735,14 +833,6 @@ export default function App() {
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-400" />}
           </button>
 
-          <button
-            onClick={() => setShowReportsModal(true)}
-            className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition text-xs font-bold px-4 py-2 rounded-lg text-[var(--text-strong)] flex items-center gap-2"
-          >
-            <BarChart3 className="w-4 h-4 text-indigo-400" />
-            التقارير
-          </button>
-
           <div className="flex flex-col items-end">
             <span className="text-zinc-500 text-[11px] uppercase">وردية العمل المفتوحة</span>
             {activeShift ? (
@@ -775,149 +865,237 @@ export default function App() {
 
       {/* Main Content Workspace Layout */}
       <main className="flex-1 flex overflow-hidden">
-        
-        {/* Left Side: Shift Control & Financial Reports Operations panel */}
-        <aside className="w-56 lg:w-64 xl:w-72 bg-[var(--surface-sunken)] border-l border-[var(--border-subtle)] flex flex-col p-3 lg:p-4 overflow-y-auto z-20 space-y-3 lg:space-y-4">
-          
-          {/* Shift status card */}
-          <div className="bg-[var(--surface)] rounded p-3 border border-[var(--border)]/60">
-            <h2 className="text-xs font-black text-[var(--text-strong)] mb-2 pb-1.5 border-b border-[var(--border)] flex items-center gap-1.5">
-              <Building2 className="w-4 h-4 text-indigo-400" />
-              <span>إدارة وردية الخزينة</span>
-            </h2>
-            {activeShift ? (
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-faint)]">العهدة الافتتاحية:</span>
-                  <span className="font-mono text-[var(--text-strong)] font-bold">{activeShift.openingBalance} ج.م</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-faint)]">فواتير محصلة:</span>
-                  <span className="font-mono text-emerald-400 font-bold">+{activeShift.paymentsReceived} ج.m</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-faint)]">المسحوبات والمصروفات:</span>
-                  <span className="font-mono text-rose-400 font-bold">-{activeShift.withdrawals} ج.m</span>
-                </div>
-                <div className="pt-1.5 border-t border-[var(--border)] flex justify-between font-bold">
-                  <span className="text-indigo-300">العهدة الفعلية المتوقعة:</span>
-                  <span className="font-mono text-emerald-300">{activeShift.expectedCash} ج.م</span>
-                </div>
-                
-                <div className="pt-2 gap-1.5 flex flex-col">
-                  <button 
-                    onClick={() => setShowWithdrawalModal(true)}
-                    className="w-full bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] hover:bg-[var(--border)] transition font-bold py-1.5 rounded text-[var(--text-strong)] flex items-center justify-center gap-1"
-                  >
-                    <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
-                    تسجيل مصروفات / مسحوبات
-                  </button>
-                  <button 
-                    onClick={() => setShowCloseShiftModal(true)}
-                    className="w-full bg-rose-600 hover:bg-rose-700 text-white text-[10px] py-1.5 font-bold rounded flex items-center justify-center gap-1 transition"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    تقفيل الوردية وتسليم النقدية
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-4 space-y-3">
-                <p className="text-[11px] text-zinc-500">لا توجد وردية عمل مفعلة بالوقت الحالي.</p>
-                <button 
-                  onClick={() => setShowShiftModal(true)}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 rounded text-[11px] transition inline-flex items-center justify-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  بدء وردية جديدة (فتح الخزنة)
-                </button>
-              </div>
-            )}
-          </div>
 
-          {/* Quick Stats Block of HMS */}
-          <div className="bg-[var(--surface)] rounded p-3 border border-[var(--border)]/60 space-y-2">
-            <h2 className="text-xs font-black text-[var(--text-strong)] mb-2 pb-1.5 border-b border-[var(--border)] flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
-              <span>إحصائيات الإشغال اليومي</span>
-            </h2>
-            <div className="grid grid-cols-2 gap-2 text-center text-xs">
-              <div className="bg-[var(--surface-alt)] p-2 rounded border border-[var(--border-soft)]">
-                <span className="text-[10px] text-zinc-500 block">غرف فارغة</span>
-                <span className="text-emerald-400 font-black text-sm">
-                  {data.rooms?.filter(r => getRoomStatus(r) === 'empty').length || 0}
-                </span>
+        {/* Professional navigation sidebar (right side in RTL) */}
+        <aside className="w-16 lg:w-60 shrink-0 bg-[var(--surface)] border-l border-[var(--border-subtle)] flex flex-col z-20">
+          <div className="hidden lg:block px-4 pt-4 pb-2">
+            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">القائمة الرئيسية</span>
+          </div>
+          <nav className="flex-1 p-2 lg:p-3 space-y-1.5">
+            {([
+              { key: 'rooms', label: 'مخطط الغرف', desc: 'إدارة الإشغال والحجوزات', icon: Building2 },
+              { key: 'guests', label: 'إدارة النزلاء', desc: 'بيانات الزوار وتعديلها', icon: Users },
+              { key: 'cashier', label: 'إدارة وردية الخزينة', desc: 'الخزينة والحركات المالية', icon: DollarSign },
+              { key: 'expenses', label: 'المسحوبات والمصروفات', desc: 'سجل المصروفات النقدية', icon: TrendingDown },
+            ] as const).map(item => {
+              const active = currentPage === item.key;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => setCurrentPage(item.key)}
+                  title={item.label}
+                  className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all group ${active ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30' : 'text-[var(--text-faint)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-strong)]'}`}
+                >
+                  {active && <span className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-7 bg-white/90 rounded-l hidden lg:block"></span>}
+                  <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-white' : 'text-indigo-400'}`} />
+                  <div className="hidden lg:block text-right min-w-0">
+                    <div className="text-xs font-black truncate">{item.label}</div>
+                    <div className={`text-[10px] truncate ${active ? 'text-indigo-200' : 'text-zinc-500'}`}>{item.desc}</div>
+                  </div>
+                </button>
+              );
+            })}
+
+            {/* Reports page */}
+            <button
+              onClick={() => setCurrentPage('reports')}
+              title="التقارير"
+              className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${currentPage === 'reports' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30' : 'text-[var(--text-faint)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-strong)]'}`}
+            >
+              {currentPage === 'reports' && <span className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-7 bg-white/90 rounded-l hidden lg:block"></span>}
+              <BarChart3 className={`w-5 h-5 shrink-0 ${currentPage === 'reports' ? 'text-white' : 'text-indigo-400'}`} />
+              <div className="hidden lg:block text-right min-w-0">
+                <div className="text-xs font-black truncate">التقارير</div>
+                <div className={`text-[10px] truncate ${currentPage === 'reports' ? 'text-indigo-200' : 'text-zinc-500'}`}>تقارير الإيرادات والإشغال</div>
               </div>
-              <div className="bg-[var(--surface-alt)] p-2 rounded border border-[var(--border-soft)]">
-                <span className="text-[10px] text-zinc-500 block">إشغال جزئي</span>
-                <span className="text-orange-400 font-black text-sm">
-                  {data.rooms?.filter(r => getRoomStatus(r) === 'partial').length || 0}
-                </span>
-              </div>
-              <div className="bg-[var(--surface-alt)] p-2 rounded border border-[var(--border-soft)]">
-                <span className="text-[10px] text-zinc-500 block">مشغولة بالكامل</span>
-                <span className="text-rose-400 font-black text-sm">
-                  {data.rooms?.filter(r => getRoomStatus(r) === 'occupied').length || 0}
-                </span>
-              </div>
-              <div className="bg-[var(--surface-alt)] p-2 rounded border border-[var(--border-soft)]">
-                <span className="text-[10px] text-zinc-500 block">محجوزة مسبقاً</span>
-                <span className="text-yellow-400 font-black text-sm">
-                  {data.rooms?.filter(r => getRoomStatus(r) === 'reserved').length || 0}
-                </span>
+            </button>
+          </nav>
+
+          {/* Sidebar footer — live shift status indicator */}
+          <div className="p-2 lg:p-3 border-t border-[var(--border-subtle)]">
+            <div className="flex items-center gap-2.5 px-2 lg:px-3 py-2.5 rounded-lg bg-[var(--surface-sunken)] border border-[var(--border-soft)]">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${activeShift ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`}></span>
+              <div className="hidden lg:block min-w-0">
+                <div className="text-[10px] text-zinc-500 leading-tight">حالة الوردية</div>
+                <div className={`text-xs font-black truncate ${activeShift ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {activeShift ? 'مفتوحة الآن' : 'مغلقة'}
+                </div>
               </div>
             </div>
           </div>
+        </aside>
 
-          {/* List of Recent Invoices in current session */}
-          <div className="bg-[var(--surface)] rounded p-3 border border-[var(--border)]/60 flex-1 flex flex-col min-h-[180px]">
-            <h2 className="text-xs font-black text-[var(--text-strong)] mb-2 pb-1.5 border-b border-[var(--border)] flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-indigo-400" />
-              <span>آخر الفواتير الفردية</span>
-            </h2>
-            <div className="space-y-1.5 overflow-y-auto flex-1 pr-1 text-[11px]">
-              {data.invoices && data.invoices.length > 0 ? (
-                data.invoices.slice(-5).map(inv => (
-                  <div 
-                    key={inv.id} 
-                    onClick={() => setViewingInvoice(inv)}
-                    className="p-2 bg-[var(--surface-alt)] hover:bg-[var(--surface-raised)] border border-[var(--border-soft)] hover:border-[var(--border)] rounded cursor-pointer transition-all flex flex-col justify-between"
-                  >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-bold text-[var(--text-strong)] text-right truncate max-w-[120px]">{inv.guestName}</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-emerald-400 font-bold font-mono">{inv.amount} ج.م</span>
-                      </div>
-                    </div>
-                    <div className="flex justify-between text-[10px] text-zinc-500">
-                      <span>غرفة {inv.roomId} | {inv.paymentMethod === 'cash' ? 'نقدي' : inv.paymentMethod === 'instapay' ? 'إنستاباي' : 'محفظة'}</span>
-                      <span>سجل {new Date(inv.createdAt).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'})}</span>
-                    </div>
+        {/* Cashier / Treasury Shift Management — dedicated page */}
+        {currentPage === 'cashier' && (
+        <section className="flex-1 bg-[var(--surface-sunken)] overflow-y-auto p-4 sm:p-6 lg:p-10">
+          <div className="max-w-6xl mx-auto">
+            <h1 className="text-lg font-black text-[var(--text-strong)] mb-1 flex items-center gap-2">
+              <DollarSign className="w-5 h-5 text-indigo-400" />
+              إدارة وردية الخزينة والعمليات المالية
+            </h1>
+            <p className="text-[11px] text-zinc-500 mb-5">متابعة العهدة والورديات المفتوحة، تسجيل المسحوبات، وتقفيل الخزنة.</p>
+            {/* Shift state banner + primary actions */}
+            <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)]/60 p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${activeShift ? 'bg-emerald-500/15' : 'bg-rose-500/15'}`}>
+                  <Wallet className={`w-6 h-6 ${activeShift ? 'text-emerald-400' : 'text-rose-400'}`} />
+                </div>
+                <div>
+                  <div className="text-sm font-black text-[var(--text-strong)] flex items-center gap-2">
+                    {activeShift ? 'وردية الخزينة مفتوحة' : 'لا توجد وردية مفتوحة حالياً'}
+                    <span className={`w-2 h-2 rounded-full ${activeShift ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`}></span>
                   </div>
-                ))
+                  <div className="text-[11px] text-zinc-500 font-mono mt-0.5">
+                    {activeShift
+                      ? `بدأت ${new Date(activeShift.startTime).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })} • ${activeShift.id}`
+                      : 'يجب فتح وردية جديدة قبل تسجيل أي حجوزات أو مدفوعات.'}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={async () => { await fetchHMSData(); setSuccessMsg('تم تحديث قاعدة البيانات بنجاح.'); }}
+                  disabled={loading}
+                  className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition text-xs font-bold px-3 py-2 rounded-lg text-[var(--text-faint)] hover:text-[var(--text-strong)] flex items-center gap-1.5 disabled:opacity-60"
+                  title="تحديث البيانات"
+                >
+                  <RefreshCw className={`w-4 h-4 text-indigo-400 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+                {activeShift ? (
+                  <>
+                    <button
+                      onClick={() => setShowWithdrawalModal(true)}
+                      className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition text-xs font-bold px-3.5 py-2 rounded-lg text-[var(--text-strong)] flex items-center gap-1.5"
+                    >
+                      <TrendingDown className="w-4 h-4 text-rose-400" />
+                      تسجيل مصروف / مسحوب
+                    </button>
+                    <button
+                      onClick={() => setShowCloseShiftModal(true)}
+                      className="bg-rose-600 hover:bg-rose-700 text-white text-xs px-3.5 py-2 font-bold rounded-lg flex items-center gap-1.5 transition"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      تقفيل الوردية
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => setShowShiftModal(true)}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-4 py-2 font-bold rounded-lg flex items-center gap-1.5 transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    بدء وردية جديدة (فتح الخزنة)
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* KPI summary cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-5">
+              <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)]/60 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">العهدة الافتتاحية</span>
+                  <DoorOpen className="w-4 h-4 text-indigo-400" />
+                </div>
+                <div className="text-xl font-black font-mono text-[var(--text-strong)]">{(activeShift?.openingBalance ?? 0).toLocaleString('ar-EG')} <span className="text-xs font-bold text-zinc-500">ج.م</span></div>
+              </div>
+              <div className="bg-[var(--surface)] rounded-lg border border-emerald-500/20 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">إجمالي المحصّل</span>
+                  <ArrowUpRight className="w-4 h-4 text-emerald-400" />
+                </div>
+                <div className="text-xl font-black font-mono text-emerald-400">{totalIncome.toLocaleString('ar-EG')} <span className="text-xs font-bold text-emerald-700">ج.م</span></div>
+                <div className="text-[10px] text-zinc-500 mt-1">{shiftInvoices.length} فاتورة محصّلة</div>
+              </div>
+              <div className="bg-[var(--surface)] rounded-lg border border-rose-500/20 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">إجمالي المصروفات</span>
+                  <ArrowDownRight className="w-4 h-4 text-rose-400" />
+                </div>
+                <div className="text-xl font-black font-mono text-rose-400">{totalExpenses.toLocaleString('ar-EG')} <span className="text-xs font-bold text-rose-800">ج.م</span></div>
+                <div className="text-[10px] text-zinc-500 mt-1">{shiftWithdrawals.length} حركة سحب</div>
+              </div>
+              <div className="bg-gradient-to-bl from-indigo-600/20 to-[var(--surface)] rounded-lg border border-indigo-500/30 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] text-indigo-300 font-bold uppercase tracking-wider">العهدة المتوقعة بالخزنة</span>
+                  <Wallet className="w-4 h-4 text-indigo-300" />
+                </div>
+                <div className="text-xl font-black font-mono text-[var(--text-strong)]">{(activeShift?.expectedCash ?? 0).toLocaleString('ar-EG')} <span className="text-xs font-bold text-zinc-500">ج.م</span></div>
+                <div className="text-[10px] text-zinc-500 mt-1">الافتتاحية + المحصّل − المصروفات</div>
+              </div>
+            </div>
+
+            {/* Full financial transactions ledger */}
+            <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)]/60 overflow-hidden">
+              <div className="flex items-center justify-between p-4 border-b border-[var(--border)]">
+                <h2 className="text-sm font-black text-[var(--text-strong)] flex items-center gap-2">
+                  <History className="w-4.5 h-4.5 text-indigo-400" />
+                  <span>سجل كل الحركات المالية</span>
+                  <span className="text-[10px] font-bold bg-[var(--surface-raised)] border border-[var(--border)] text-zinc-400 px-2 py-0.5 rounded-full">{transactions.length}</span>
+                </h2>
+                <div className="flex items-center gap-3 text-[11px] font-bold">
+                  <span className="flex items-center gap-1.5 text-emerald-400"><span className="w-2 h-2 rounded-full bg-emerald-500"></span>إيراد</span>
+                  <span className="flex items-center gap-1.5 text-rose-400"><span className="w-2 h-2 rounded-full bg-rose-500"></span>مصروف</span>
+                </div>
+              </div>
+
+              {transactions.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-right">
+                    <thead>
+                      <tr className="text-[10px] uppercase tracking-wider text-zinc-500 bg-[var(--surface-sunken)]/60">
+                        <th className="font-bold px-4 py-2.5 text-right">النوع</th>
+                        <th className="font-bold px-4 py-2.5 text-right">البيان</th>
+                        <th className="font-bold px-4 py-2.5 text-right">المرجع</th>
+                        <th className="font-bold px-4 py-2.5 text-right">التاريخ والوقت</th>
+                        <th className="font-bold px-4 py-2.5 text-left">المبلغ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {transactions.map(t => (
+                        <tr
+                          key={`${t.kind}-${t.id}`}
+                          onClick={() => t.invoice && setViewingInvoice(t.invoice)}
+                          className={`border-t border-[var(--border-soft)]/60 transition-colors ${t.invoice ? 'cursor-pointer hover:bg-[var(--surface-raised)]/60' : ''}`}
+                        >
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-bold border ${t.kind === 'income' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'}`}>
+                              {t.kind === 'income' ? <Receipt className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                              {t.kind === 'income' ? 'إيراد فاتورة' : 'مصروف / مسحوب'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-bold text-[var(--text-strong)] max-w-[220px] truncate">{t.title}</td>
+                          <td className="px-4 py-3 text-zinc-500">{t.subtitle}</td>
+                          <td className="px-4 py-3 text-zinc-500 font-mono">
+                            <span className="flex items-center gap-1.5">
+                              <Clock className="w-3 h-3 text-zinc-600" />
+                              {new Date(t.createdAt).toLocaleString('ar-EG', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </td>
+                          <td className={`px-4 py-3 text-left font-black font-mono ${t.kind === 'income' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {t.kind === 'income' ? '+' : '−'}{t.amount.toLocaleString('ar-EG')} ج.م
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
-                <p className="text-center text-zinc-600 py-6">لا توجد حركات تسوية مالية اليوم.</p>
+                <div className="py-16 text-center text-zinc-500 space-y-2">
+                  <History className="w-10 h-10 mx-auto text-zinc-700" />
+                  <p className="text-xs">لا توجد أي حركات مالية مسجلة حتى الآن.</p>
+                </div>
               )}
             </div>
           </div>
-
-          {/* Quick Database Refresher Action */}
-          <button
-            onClick={async () => {
-              await fetchHMSData();
-              setSuccessMsg('تم تحديث قاعدة البيانات بنجاح.');
-            }}
-            disabled={loading}
-            className="w-full bg-[var(--surface)] border border-[var(--border)]/60 text-[var(--text-faint)] hover:text-[var(--text-strong)] transition font-bold py-1.5 text-xs rounded flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <RefreshCw className={`w-4 h-4 text-indigo-400 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'جاري التحديث...' : 'تحديث قاعدة البيانات'}</span>
-          </button>
-        </aside>
+        </section>
+        )}
 
         {/* Central UI Workspace: Main Hotel Rooms Grid */}
+        {currentPage === 'rooms' && (
         <section className="flex-1 flex flex-col bg-[var(--surface-sunken)] overflow-y-auto">
-          
+
           {/* Overlapping Search results preview */}
           {searchQuery && (
             <div className="bg-[var(--surface-sunken)] border-b border-indigo-500/20 p-3 sm:p-4 shrink-0 shadow-lg">
@@ -1019,13 +1197,23 @@ export default function App() {
                 const isSelected = selectedRoom?.id === room.id;
                 const typeLabel = room.type === 'single' ? 'فردي' : room.type === 'double' ? 'مزدوجـة' : room.type === 'triple' ? 'ثلاثية' : 'جناح';
 
+                // Occupancy + pricing details surfaced on the card
+                const hasFullRoom = activeBookings.some(b => b.bookingType === 'full_room');
+                const occupiedBeds = hasFullRoom ? room.capacity : activeBookings.length;
+                const occupancyPct = Math.round((occupiedBeds / room.capacity) * 100);
+                const priceFrom = room.price_bed_daily > 0 ? room.price_bed_daily : room.price_full_daily;
+                const statusBadge =
+                  rStatus === 'occupied' ? 'مشغولة' :
+                  rStatus === 'partial' ? 'جزئي' :
+                  rStatus === 'reserved' ? 'محجوزة' : 'متاحة';
+
                 return (
                   <Grid key={room.id} size={3}>
                     <Card
                       id={`room-card-${room.id}`}
                       elevation={isSelected ? 8 : 1}
                       sx={{
-                        aspectRatio: '1 / 1',
+                        minHeight: 200,
                         bgcolor: isSelected ? 'var(--surface-raised)' : 'var(--surface)',
                         border: '2px solid',
                         borderColor: isSelected ? 'primary.main' : `${accent}66`,
@@ -1037,26 +1225,54 @@ export default function App() {
                     >
                       <CardActionArea onClick={() => setSelectedRoom(room)} sx={{ height: '100%', p: 2 }}>
                         <CardContent sx={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', p: 0 }}>
+                          {/* Header: room number + status pill */}
                           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <Typography sx={{ fontWeight: 900, fontFamily: 'monospace', fontSize: '1.75rem', lineHeight: 1, color: 'var(--text-strong)' }}>
-                              {room.id}
-                            </Typography>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                              <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: accent, boxShadow: `0 0 8px ${accent}` }} />
+                              <Typography sx={{ fontWeight: 900, fontFamily: 'monospace', fontSize: '1.6rem', lineHeight: 1, color: 'var(--text-strong)' }}>
+                                {room.id}
+                              </Typography>
+                            </Box>
                             <Chip
-                              label={typeLabel}
+                              label={statusBadge}
                               size="small"
-                              sx={{ fontWeight: 700, fontSize: '0.7rem', bgcolor: 'var(--surface-raised)', color: 'var(--text-faint)', border: '1px solid var(--border-soft)' }}
+                              sx={{ fontWeight: 800, fontSize: '0.62rem', height: 20, bgcolor: `${accent}22`, color: accent, border: `1px solid ${accent}55` }}
                             />
                           </Box>
 
-                          <Box sx={{ mt: 2 }}>
-                            <Typography sx={{ fontSize: '0.8rem', fontWeight: 800, color: accent }} noWrap>
+                          {/* Type + capacity meta row */}
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1 }}>
+                            <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-faint)', display: 'flex', alignItems: 'center', gap: 0.4 }}>
+                              <BedDouble size={13} /> {typeLabel}
+                            </Typography>
+                            <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-faint)', display: 'flex', alignItems: 'center', gap: 0.4 }}>
+                              <Users size={13} /> {occupiedBeds}/{room.capacity}
+                            </Typography>
+                          </Box>
+
+                          {/* Occupancy progress bar */}
+                          <Box sx={{ mt: 1.25 }}>
+                            <Box sx={{ height: 5, borderRadius: 3, bgcolor: 'var(--surface-sunken)', overflow: 'hidden' }}>
+                              <Box sx={{ height: '100%', width: `${occupancyPct}%`, bgcolor: accent, borderRadius: 3, transition: 'width .3s ease' }} />
+                            </Box>
+                            <Typography sx={{ fontSize: '0.66rem', fontWeight: 700, color: accent, mt: 0.5 }} noWrap>
                               {statusText}
                             </Typography>
                             {activeBookings.length > 0 && (
-                              <Typography sx={{ fontSize: '0.7rem', mt: 0.5, color: 'var(--text-faint)' }} noWrap>
-                                {activeBookings.map(b => b.guest.fullName.split(' ')[0]).join(' / ')}
+                              <Typography sx={{ fontSize: '0.66rem', mt: 0.25, color: 'var(--text-faint)' }} noWrap>
+                                <User size={11} style={{ verticalAlign: '-1px' }} /> {activeBookings.map(b => b.guest.fullName.split(' ')[0]).join(' / ')}
                               </Typography>
                             )}
+                          </Box>
+
+                          {/* Footer: floor + starting price */}
+                          <Box sx={{ mt: 'auto', pt: 1.25, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed var(--border-soft)' }}>
+                            <Typography sx={{ fontSize: '0.62rem', color: 'var(--text-faint)', display: 'flex', alignItems: 'center', gap: 0.4 }}>
+                              <DoorOpen size={12} /> الطابق {room.floor}
+                            </Typography>
+                            <Typography sx={{ fontSize: '0.66rem', fontWeight: 800, color: 'var(--text-strong)', fontFamily: 'monospace' }}>
+                              من {priceFrom} <span style={{ fontWeight: 400, fontSize: '0.58rem', color: 'var(--text-faint)' }}>ج.م</span>
+                            </Typography>
                           </Box>
                         </CardContent>
                       </CardActionArea>
@@ -1067,12 +1283,58 @@ export default function App() {
             </Grid>
           </Box>
         </section>
+        )}
 
-        {/* Right Side: Selected Room Details, Dynamic Occupants & Reservation panel */}
-        <aside className="w-80 lg:w-96 xl:w-[26rem] bg-[var(--surface-sunken)] border-r border-[var(--border-subtle)] flex flex-col shadow-2xl overflow-y-auto">
-          {selectedRoom ? (
-            <div className="flex flex-col h-full">
-              
+        {/* Expenses / withdrawals — dedicated page */}
+        {currentPage === 'expenses' && (
+          <WithdrawalsPage
+            withdrawals={data.withdrawals || []}
+            activeShift={activeShift}
+            loading={loading}
+            onRecord={() => setShowWithdrawalModal(true)}
+            onRefresh={async () => { await fetchHMSData(); setSuccessMsg('تم تحديث البيانات بنجاح.'); }}
+          />
+        )}
+
+        {/* Visitors / guests management — dedicated page */}
+        {currentPage === 'guests' && (
+          <GuestsPage
+            guests={guests}
+            bookings={data.bookings || []}
+            loading={guestsLoading}
+            onRefresh={fetchGuests}
+            onSave={handleSaveGuest}
+          />
+        )}
+
+        {/* Financial & operational Reports — dedicated page */}
+        {currentPage === 'reports' && (
+          <ReportsPage
+            mode={reportMode}
+            onModeChange={setReportMode}
+            date={reportDate}
+            onDateChange={setReportDate}
+            month={reportMonth}
+            onMonthChange={setReportMonth}
+            loading={reportLoading}
+            error={reportError}
+            data={reportData}
+          />
+        )}
+
+      </main>
+
+      {/* Reservation Details popup — opens when a room is selected on the rooms plan */}
+      {currentPage === 'rooms' && selectedRoom && (
+        <div
+          className="fixed inset-0 bg-black/80 flex items-start sm:items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-xs overflow-y-auto"
+          onClick={() => setSelectedRoom(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[var(--surface-sunken)] border border-[var(--border)] rounded-lg shadow-2xl w-full max-w-md sm:max-w-2xl my-4 max-h-[95vh] overflow-y-auto flex flex-col"
+          >
+
               {/* Selected Room Header info */}
               <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface)] relative">
                 <div className="absolute left-3 top-3.5 flex items-center gap-1">
@@ -1510,21 +1772,9 @@ export default function App() {
 
               </form>
 
-            </div>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center p-6 text-center text-zinc-500 space-y-3 select-none">
-              <Building2 className="w-12 h-12 text-zinc-700 stroke-[1.5]" />
-              <div>
-                <h3 className="font-bold text-sm text-[var(--text-faint)]">يرجى الاختيار من مخطط الغرف</h3>
-                <p className="text-[11px] text-zinc-500 mt-1 max-w-[200px] leading-relaxed mx-auto">
-                  انقر على أي رقم غرفة من على المخطط العام لعرض كافة الأسِرة، وتسكين النزلاء، وتصفية الإيصالات المالية والورديات.
-                </p>
-              </div>
-            </div>
-          )}
-        </aside>
-
-      </main>
+          </div>
+        </div>
+      )}
 
       {showShiftModal && (
         <ShiftOpenModal
@@ -1589,21 +1839,6 @@ export default function App() {
           invoice={viewingInvoice}
           onPrint={handlePrint}
           onClose={() => setViewingInvoice(null)}
-        />
-      )}
-
-      {showReportsModal && (
-        <ReportsModal
-          mode={reportMode}
-          onModeChange={setReportMode}
-          date={reportDate}
-          onDateChange={setReportDate}
-          month={reportMonth}
-          onMonthChange={setReportMonth}
-          loading={reportLoading}
-          error={reportError}
-          data={reportData}
-          onClose={() => setShowReportsModal(false)}
         />
       )}
 

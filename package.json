@@ -16,7 +16,10 @@
     "electron:dev": "electron .",
     "preelectron:start": "npm run build && electron-rebuild --force --only better-sqlite3",
     "electron:start": "electron .",
-    "electron:pack": "npm run build && electron-builder"
+    "electron:pack": "npm run build && electron-builder",
+    "electron:pack:win": "npm run build && electron-builder --win",
+    "electron:pack:mac": "npm run build && electron-builder --mac",
+    "electron:pack:all": "npm run build && electron-builder -mw"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
@@ -72,7 +75,10 @@
       "target": "dmg"
     },
     "win": {
-      "target": "nsis"
+      "target": [
+        "nsis",
+        "portable"
+      ]
     },
     "linux": {
       "target": "AppImage"

@@ -26,6 +26,11 @@ export function getGuestByNationalId(nationalId: string): Guest | undefined {
   return row ? mapGuestRow(row) : undefined;
 }
 
+export function getAllGuests(): Guest[] {
+  const rows = getDb().prepare('SELECT * FROM guests ORDER BY full_name').all();
+  return (rows as any[]).map(mapGuestRow);
+}
+
 export function searchGuests(query: string): Guest[] {
   const like = `%${query}%`;
   const rows = getDb().prepare(`
