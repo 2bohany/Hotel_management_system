@@ -793,9 +793,8 @@ export default function App() {
             نزيل
           </div>
           <div>
-            <h1 className="text-base font-black tracking-wide text-[var(--text-strong)] uppercase flex items-center gap-2">
-              <span>نظام إدارة الفنادق والسكن المشترك HMS</span>
-              <span className="text-[10px] px-2 py-0.5 bg-indigo-600/30 text-indigo-400 rounded border border-indigo-500/30">مستخدم واحد</span>
+            <h1 className="text-base font-black tracking-wide text-[var(--text-strong)] uppercase">
+              نظام إدارة الفنادق والسكن المشترك HMS
             </h1>
             <p className="text-[11px] text-zinc-500 uppercase tracking-widest font-mono">نزيل - إصدار الجيل الثاني | طابق 7</p>
           </div>

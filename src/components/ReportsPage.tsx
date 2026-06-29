@@ -4,7 +4,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { BarChart3, FileDown, FileSpreadsheet, Calendar, TrendingUp, TrendingDown, Wallet, Ban, Receipt, Clock, Filter } from 'lucide-react';
+import { BarChart3, FileDown, FileSpreadsheet, Calendar, TrendingUp, TrendingDown, Wallet, Ban, Receipt, Clock, Filter, ChevronRight, ChevronLeft } from 'lucide-react';
 import { Invoice, Withdrawal, Booking } from '../types';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -46,6 +46,43 @@ export default function ReportsPage({
   const showIncome = txFilter === 'all' || txFilter === 'income';
   const showExpense = txFilter === 'all' || txFilter === 'expense';
   const showCancelled = txFilter === 'all' || txFilter === 'cancelled';
+
+  // Pagination state per table
+  const PAGE_SIZE = 15;
+  const [invPage, setInvPage] = useState(0);
+  const [wdPage, setWdPage] = useState(0);
+  const [canPage, setCanPage] = useState(0);
+
+  const resetPages = () => { setInvPage(0); setWdPage(0); setCanPage(0); };
+
+  // Reusable pagination bar
+  const Pager = ({ page, setPage, total }: { page: number; setPage: (p: number) => void; total: number }) => {
+    const pages = Math.ceil(total / PAGE_SIZE);
+    if (pages <= 1) return null;
+    return (
+      <div className="flex items-center justify-between px-4 py-2.5 border-t border-[var(--border-soft)] bg-[var(--surface-sunken)]/40">
+        <button
+          onClick={() => setPage(Math.max(0, page - 1))}
+          disabled={page === 0}
+          className="flex items-center gap-1 text-[11px] font-bold text-[var(--text-faint)] hover:text-[var(--text-strong)] disabled:opacity-30 transition"
+        >
+          <ChevronRight className="w-3.5 h-3.5" />
+          السابق
+        </button>
+        <span className="text-[11px] text-zinc-500 font-mono">
+          {page + 1} / {pages} <span className="text-zinc-600">({total} سجل)</span>
+        </span>
+        <button
+          onClick={() => setPage(Math.min(pages - 1, page + 1))}
+          disabled={page >= pages - 1}
+          className="flex items-center gap-1 text-[11px] font-bold text-[var(--text-faint)] hover:text-[var(--text-strong)] disabled:opacity-30 transition"
+        >
+          التالي
+          <ChevronLeft className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  };
 
   const paymentMethodLabel = (m: 'cash' | 'instapay' | 'wallet') =>
     m === 'cash' ? 'نقدي (كاش)' : m === 'instapay' ? 'إنستاباي' : 'محفظة إلكترونية';
@@ -221,13 +258,13 @@ export default function ReportsPage({
               <label className="text-[10px] font-black uppercase tracking-wider text-zinc-500 block mb-1.5">نوع التقرير</label>
               <div className="flex bg-[var(--surface-alt)] border border-[var(--border)] rounded-lg overflow-hidden">
                 <button
-                  onClick={() => onModeChange('daily')}
+                  onClick={() => { onModeChange('daily'); resetPages(); }}
                   className={`px-4 py-2 text-xs font-bold transition ${mode === 'daily' ? 'bg-indigo-600 text-white' : 'text-[var(--text-faint)] hover:text-[var(--text-strong)]'}`}
                 >
                   تقرير يومي
                 </button>
                 <button
-                  onClick={() => onModeChange('monthly')}
+                  onClick={() => { onModeChange('monthly'); resetPages(); }}
                   className={`px-4 py-2 text-xs font-bold transition ${mode === 'monthly' ? 'bg-indigo-600 text-white' : 'text-[var(--text-faint)] hover:text-[var(--text-strong)]'}`}
                 >
                   تقرير شهري
@@ -240,13 +277,13 @@ export default function ReportsPage({
                 {mode === 'daily' ? 'اختر اليوم' : 'اختر الشهر'}
               </label>
               {mode === 'daily' ? (
-                <DateField value={date} onChange={onDateChange} className="w-44" />
+                <DateField value={date} onChange={(v) => { onDateChange(v); resetPages(); }} className="w-44" />
               ) : (
                 <input
                   type="month"
                   dir="ltr"
                   value={month}
-                  onChange={(e) => onMonthChange(e.target.value)}
+                  onChange={(e) => { onMonthChange(e.target.value); resetPages(); }}
                   className="bg-[var(--surface-alt)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"
                 />
               )}
@@ -276,7 +313,7 @@ export default function ReportsPage({
                 return (
                   <button
                     key={opt.k}
-                    onClick={() => setTxFilter(opt.k)}
+                    onClick={() => { setTxFilter(opt.k); resetPages(); }}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition ${on ? opt.active : 'bg-[var(--surface-alt)] border-[var(--border)] text-[var(--text-faint)] hover:text-[var(--text-strong)]'}`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -387,10 +424,10 @@ export default function ReportsPage({
                   تفاصيل الفواتير في الفترة المحددة ({data.invoices.length})
                 </h4>
                 {data.invoices.length > 0 ? (
-                  <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                  <div className="overflow-x-auto">
                     <table className="w-full text-xs text-right">
                       <thead>
-                        <tr className="text-[10px] uppercase text-zinc-500 bg-[var(--surface-sunken)]/60 sticky top-0">
+                        <tr className="text-[10px] uppercase text-zinc-500 bg-[var(--surface-sunken)]/60">
                           <th className="font-bold px-4 py-2 text-right">رقم الفاتورة</th>
                           <th className="font-bold px-4 py-2 text-right">النزيل</th>
                           <th className="font-bold px-4 py-2 text-right">الغرفة</th>
@@ -400,7 +437,7 @@ export default function ReportsPage({
                         </tr>
                       </thead>
                       <tbody>
-                        {data.invoices.map(inv => (
+                        {data.invoices.slice(invPage * PAGE_SIZE, (invPage + 1) * PAGE_SIZE).map(inv => (
                           <tr key={inv.id} className="border-t border-[var(--border-soft)]/60">
                             <td className="px-4 py-2.5 font-mono text-zinc-500">{inv.id}</td>
                             <td className="px-4 py-2.5 font-bold text-[var(--text-strong)]">{inv.guestName}</td>
@@ -415,7 +452,7 @@ export default function ReportsPage({
                       </tbody>
                       <tfoot>
                         <tr className="border-t border-[var(--border)] bg-[var(--surface-sunken)]/60 font-black">
-                          <td className="px-4 py-2.5 text-[var(--text-strong)]" colSpan={5}>الإجمالي</td>
+                          <td className="px-4 py-2.5 text-[var(--text-strong)]" colSpan={5}>الإجمالي الكلي</td>
                           <td className="px-4 py-2.5 text-left font-mono text-emerald-400">{data.totalRevenue.toLocaleString('ar-EG')} ج.م</td>
                         </tr>
                       </tfoot>
@@ -424,6 +461,7 @@ export default function ReportsPage({
                 ) : (
                   <p className="text-xs text-zinc-500 text-center py-8">لا توجد فواتير في هذه الفترة.</p>
                 )}
+                <Pager page={invPage} setPage={setInvPage} total={data.invoices.length} />
               </div>
 
               </>)}
@@ -436,17 +474,17 @@ export default function ReportsPage({
                   المسحوبات والمصروفات في الفترة المحددة ({data.withdrawals.length})
                 </h4>
                 {data.withdrawals.length > 0 ? (
-                  <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                  <div className="overflow-x-auto">
                     <table className="w-full text-xs text-right">
                       <thead>
-                        <tr className="text-[10px] uppercase text-zinc-500 bg-[var(--surface-sunken)]/60 sticky top-0">
+                        <tr className="text-[10px] uppercase text-zinc-500 bg-[var(--surface-sunken)]/60">
                           <th className="font-bold px-4 py-2 text-right">السبب / البيان</th>
                           <th className="font-bold px-4 py-2 text-right">الوقت</th>
                           <th className="font-bold px-4 py-2 text-left">المبلغ</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {data.withdrawals.map(w => (
+                        {data.withdrawals.slice(wdPage * PAGE_SIZE, (wdPage + 1) * PAGE_SIZE).map(w => (
                           <tr key={w.id} className="border-t border-[var(--border-soft)]/60">
                             <td className="px-4 py-2.5 font-bold text-[var(--text-strong)]">{w.reason || 'مصروف نقدي'}</td>
                             <td className="px-4 py-2.5 text-zinc-500 font-mono">
@@ -458,7 +496,7 @@ export default function ReportsPage({
                       </tbody>
                       <tfoot>
                         <tr className="border-t border-[var(--border)] bg-[var(--surface-sunken)]/60 font-black">
-                          <td className="px-4 py-2.5 text-[var(--text-strong)]" colSpan={2}>الإجمالي</td>
+                          <td className="px-4 py-2.5 text-[var(--text-strong)]" colSpan={2}>الإجمالي الكلي</td>
                           <td className="px-4 py-2.5 text-left font-mono text-rose-400">{data.totalWithdrawals.toLocaleString('ar-EG')} ج.م</td>
                         </tr>
                       </tfoot>
@@ -467,6 +505,7 @@ export default function ReportsPage({
                 ) : (
                   <p className="text-xs text-zinc-500 text-center py-8">لا توجد مسحوبات في هذه الفترة.</p>
                 )}
+                <Pager page={wdPage} setPage={setWdPage} total={data.withdrawals.length} />
               </div>
 
               </>)}
@@ -479,10 +518,10 @@ export default function ReportsPage({
                   الحجوزات الملغاة في الفترة المحددة — بدون دفع ({data.cancelledBookings.length})
                 </h4>
                 {data.cancelledBookings.length > 0 ? (
-                  <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                  <div className="overflow-x-auto">
                     <table className="w-full text-xs text-right">
                       <thead>
-                        <tr className="text-[10px] uppercase text-zinc-500 bg-[var(--surface-sunken)]/60 sticky top-0">
+                        <tr className="text-[10px] uppercase text-zinc-500 bg-[var(--surface-sunken)]/60">
                           <th className="font-bold px-4 py-2 text-right">رقم الحجز</th>
                           <th className="font-bold px-4 py-2 text-right">النزيل</th>
                           <th className="font-bold px-4 py-2 text-right">الغرفة</th>
@@ -491,7 +530,7 @@ export default function ReportsPage({
                         </tr>
                       </thead>
                       <tbody>
-                        {data.cancelledBookings.map(b => (
+                        {data.cancelledBookings.slice(canPage * PAGE_SIZE, (canPage + 1) * PAGE_SIZE).map(b => (
                           <tr key={b.id} className="border-t border-[var(--border-soft)]/60">
                             <td className="px-4 py-2.5 font-mono text-zinc-500">{b.id}</td>
                             <td className="px-4 py-2.5 font-bold text-[var(--text-strong)]">{b.guest.fullName}</td>
@@ -512,6 +551,7 @@ export default function ReportsPage({
                 ) : (
                   <p className="text-xs text-zinc-500 text-center py-8">لا توجد حجوزات ملغاة في هذه الفترة.</p>
                 )}
+                <Pager page={canPage} setPage={setCanPage} total={data.cancelledBookings.length} />
               </div>
               </>)}
               </div>{/* end transactions export region */}

@@ -111,23 +111,25 @@ export default function RoomFormModal({ editingRoom, roomForm, onRoomFormChange,
             </div>
           </div>
 
-          <div className="space-y-2">
-            <span className="text-[10px] font-black uppercase text-zinc-500 block tracking-wider">تسعيرة السرير المشترك بالفرد (اتركها صفر للغرف الفردية):</span>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="text-[10px] text-zinc-500 block mb-1">يومي</label>
-                <input type="number" required min={0} value={roomForm.price_bed_daily} onChange={(e) => onRoomFormChange({ ...roomForm, price_bed_daily: e.target.value })} className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-2 py-1.5 text-xs text-[var(--text-strong)] font-mono focus:outline-none focus:border-indigo-500" />
-              </div>
-              <div>
-                <label className="text-[10px] text-zinc-500 block mb-1">شركات</label>
-                <input type="number" required min={0} value={roomForm.price_bed_corporate} onChange={(e) => onRoomFormChange({ ...roomForm, price_bed_corporate: e.target.value })} className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-2 py-1.5 text-xs text-[var(--text-strong)] font-mono focus:outline-none focus:border-indigo-500" />
-              </div>
-              <div>
-                <label className="text-[10px] text-zinc-500 block mb-1">شهري</label>
-                <input type="number" required min={0} value={roomForm.price_bed_monthly} onChange={(e) => onRoomFormChange({ ...roomForm, price_bed_monthly: e.target.value })} className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-2 py-1.5 text-xs text-[var(--text-strong)] font-mono focus:outline-none focus:border-indigo-500" />
+          {roomForm.type !== 'single' && (
+            <div className="space-y-2">
+              <span className="text-[10px] font-black uppercase text-zinc-500 block tracking-wider">تسعيرة السرير المشترك بالفرد:</span>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-[10px] text-zinc-500 block mb-1">يومي</label>
+                  <input type="number" min={0} value={roomForm.price_bed_daily} onChange={(e) => onRoomFormChange({ ...roomForm, price_bed_daily: e.target.value })} className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-2 py-1.5 text-xs text-[var(--text-strong)] font-mono focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="text-[10px] text-zinc-500 block mb-1">شركات</label>
+                  <input type="number" min={0} value={roomForm.price_bed_corporate} onChange={(e) => onRoomFormChange({ ...roomForm, price_bed_corporate: e.target.value })} className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-2 py-1.5 text-xs text-[var(--text-strong)] font-mono focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="text-[10px] text-zinc-500 block mb-1">شهري</label>
+                  <input type="number" min={0} value={roomForm.price_bed_monthly} onChange={(e) => onRoomFormChange({ ...roomForm, price_bed_monthly: e.target.value })} className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-2 py-1.5 text-xs text-[var(--text-strong)] font-mono focus:outline-none focus:border-indigo-500" />
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           <div className="flex gap-2 pt-2">
             <button
