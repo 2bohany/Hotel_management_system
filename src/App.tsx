@@ -3,7 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { CacheProvider } from '@emotion/react';
+import { ThemeProvider, Grid, Card, CardActionArea, CardContent, Box, Typography, Chip } from '@mui/material';
+import { rtlCache } from './rtlCache';
+import { createAppTheme } from './theme';
 import { 
   Building2, 
   Search, 
@@ -78,6 +82,8 @@ export default function App() {
     document.documentElement.classList.toggle('light', theme === 'light');
     localStorage.setItem('hms-theme', theme);
   }, [theme]);
+
+  const muiTheme = useMemo(() => createAppTheme(theme), [theme]);
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -653,8 +659,10 @@ export default function App() {
   };
 
   return (
+    <CacheProvider value={rtlCache}>
+    <ThemeProvider theme={muiTheme}>
     <div dir="rtl" className="flex flex-col h-screen w-full bg-[var(--app-bg)] text-[var(--text-strong)] font-sans overflow-hidden select-none">
-      
+
       {/* Dynamic Alert Overlays */}
       {errorMsg && (
         <div className="bg-rose-900/95 text-rose-100 px-6 py-3 border-b border-rose-500 flex items-center justify-between text-xs font-bold z-[60] animate-pulse sticky top-0">
@@ -681,81 +689,81 @@ export default function App() {
       )}
 
       {/* Main HMS System Header */}
-      <header className="flex items-center justify-between px-6 py-3.5 bg-[var(--surface)] border-b border-[var(--border-subtle)] shadow-2xl z-30">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-indigo-600 flex items-center justify-center rounded font-extrabold text-white text-lg tracking-wider shadow-md">
+      <header className="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4 sm:py-5 bg-[var(--surface)] border-b border-[var(--border-subtle)] shadow-2xl z-30">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <div className="w-12 h-12 bg-indigo-600 flex items-center justify-center rounded-lg font-extrabold text-white text-xl tracking-wider shadow-md">
             نزيل
           </div>
           <div>
-            <h1 className="text-sm font-black tracking-wide text-[var(--text-strong)] uppercase flex items-center gap-1.5">
+            <h1 className="text-base font-black tracking-wide text-[var(--text-strong)] uppercase flex items-center gap-2">
               <span>نظام إدارة الفنادق والسكن المشترك HMS</span>
-              <span className="text-[9px] px-1.5 py-0.5 bg-indigo-600/30 text-indigo-400 rounded border border-indigo-500/30">مستخدم واحد</span>
+              <span className="text-[10px] px-2 py-0.5 bg-indigo-600/30 text-indigo-400 rounded border border-indigo-500/30">مستخدم واحد</span>
             </h1>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-mono">نزيل - إصدار الجيل الثاني | طابق 7</p>
+            <p className="text-[11px] text-zinc-500 uppercase tracking-widest font-mono">نزيل - إصدار الجيل الثاني | طابق 7</p>
           </div>
         </div>
 
         {/* Global Search Bar input */}
-        <div className="flex-1 max-w-lg mx-12">
+        <div className="flex-1 max-w-xl mx-4 sm:mx-8 lg:mx-14">
           <div className="relative flex items-center text-[var(--text-faint)]">
-            <Search className="absolute right-3.5 w-4 h-4 text-zinc-500 pointer-events-none" />
-            <input 
-              type="text" 
-              placeholder="البحث السريع بنظام البحث الشامل (الاسم الرباعي، رقم الهاتف، الرقم القومي، رقم الغرفة)..." 
+            <Search className="absolute right-4 w-4.5 h-4.5 text-zinc-500 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="البحث السريع بنظام البحث الشامل (الاسم الرباعي، رقم الهاتف، الرقم القومي، رقم الغرفة)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[var(--surface-alt)] border border-[var(--border)]/80 rounded px-10 py-2 text-xs focus:outline-none focus:border-indigo-500 text-[var(--text-strong)] placeholder-zinc-500 transition-all font-sans"
+              className="w-full bg-[var(--surface-alt)] border border-[var(--border)]/80 rounded px-11 py-2.5 text-sm focus:outline-none focus:border-indigo-500 text-[var(--text-strong)] placeholder-zinc-500 transition-all font-sans"
             />
             {searchQuery && (
-              <button 
+              <button
                 onClick={() => setSearchQuery('')}
-                className="absolute left-3 p-1 hover:text-[var(--text-strong)] text-zinc-500"
+                className="absolute left-3.5 p-1 hover:text-[var(--text-strong)] text-zinc-500"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
         </div>
 
         {/* Shift Details and Cabinet Cash status */}
-        <div className="flex items-center gap-6 text-[11px] font-medium">
+        <div className="flex items-center gap-3 sm:gap-5 lg:gap-7 text-xs font-medium">
           <button
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             title={theme === 'dark' ? 'تفعيل المظهر الفاتح' : 'تفعيل المظهر الداكن'}
-            className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition p-1.5 rounded text-[var(--text-strong)] flex items-center justify-center"
+            className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition p-2 rounded-lg text-[var(--text-strong)] flex items-center justify-center"
           >
-            {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-400" />}
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-400" />}
           </button>
 
           <button
             onClick={() => setShowReportsModal(true)}
-            className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition text-[11px] font-bold px-3 py-1.5 rounded text-[var(--text-strong)] flex items-center gap-1.5"
+            className="bg-[var(--surface-raised)] border border-[var(--border)] hover:bg-[var(--border)] transition text-xs font-bold px-4 py-2 rounded-lg text-[var(--text-strong)] flex items-center gap-2"
           >
-            <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
+            <BarChart3 className="w-4 h-4 text-indigo-400" />
             التقارير
           </button>
 
           <div className="flex flex-col items-end">
-            <span className="text-zinc-500 text-[10px] uppercase">وردية العمل المفتوحة</span>
+            <span className="text-zinc-500 text-[11px] uppercase">وردية العمل المفتوحة</span>
             {activeShift ? (
-              <span className="text-emerald-400 font-bold flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span className="text-emerald-400 font-bold flex items-center gap-1.5 text-sm">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
                 نشطة من {new Date(activeShift.startTime).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
               </span>
             ) : (
-              <span className="text-rose-400 font-bold flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+              <span className="text-rose-400 font-bold flex items-center gap-1.5 text-sm">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
                 الوردية مغلقة حالياً
               </span>
             )}
           </div>
-          
-          <div className="h-8 w-[1px] bg-[var(--border)]"></div>
+
+          <div className="h-10 w-[1px] bg-[var(--border)]"></div>
 
           <div className="flex flex-col items-end font-mono">
-            <span className="text-zinc-500 text-[10px] uppercase">رصيد أدراج الخزنة</span>
+            <span className="text-zinc-500 text-[11px] uppercase">رصيد أدراج الخزنة</span>
             {activeShift ? (
-              <span className="text-emerald-400 font-black text-xs">
+              <span className="text-emerald-400 font-black text-sm">
                 {activeShift.expectedCash.toLocaleString('ar-EG', { minimumFractionDigits: 2 })} ج.م
               </span>
             ) : (
@@ -769,7 +777,7 @@ export default function App() {
       <main className="flex-1 flex overflow-hidden">
         
         {/* Left Side: Shift Control & Financial Reports Operations panel */}
-        <aside className="w-64 bg-[var(--surface-sunken)] border-l border-[var(--border-subtle)] flex flex-col p-4 overflow-y-auto z-20 space-y-4">
+        <aside className="w-56 lg:w-64 xl:w-72 bg-[var(--surface-sunken)] border-l border-[var(--border-subtle)] flex flex-col p-3 lg:p-4 overflow-y-auto z-20 space-y-3 lg:space-y-4">
           
           {/* Shift status card */}
           <div className="bg-[var(--surface)] rounded p-3 border border-[var(--border)]/60">
@@ -912,7 +920,7 @@ export default function App() {
           
           {/* Overlapping Search results preview */}
           {searchQuery && (
-            <div className="bg-[var(--surface-sunken)] border-b border-indigo-500/20 p-4 shrink-0 shadow-lg">
+            <div className="bg-[var(--surface-sunken)] border-b border-indigo-500/20 p-3 sm:p-4 shrink-0 shadow-lg">
               <div className="flex justify-between items-center mb-2.5">
                 <h3 className="text-xs font-black text-indigo-300 uppercase tracking-widest flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded bg-indigo-400 animate-ping"></span>
@@ -965,7 +973,7 @@ export default function App() {
           )}
 
           {/* Rooms Grid System Header block */}
-          <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--app-bg)] flex justify-between items-center text-[10px] uppercase font-bold tracking-widest text-zinc-500 sticky top-0 z-10 shadow-md">
+          <div className="p-3 sm:p-4 border-b border-[var(--border-subtle)] bg-[var(--app-bg)] flex justify-between items-center text-[10px] uppercase font-bold tracking-widest text-zinc-500 sticky top-0 z-10 shadow-md">
             <span className="flex items-center gap-1 text-[var(--text-strong)]">
               <Building2 className="w-4 h-4 text-indigo-500" />
               <span>مخطط السكن الفندقي ({data.rooms?.length || 0} غرفة)</span>
@@ -986,65 +994,82 @@ export default function App() {
             </div>
           </div>
 
-          {/* Actual grid list of room cards */}
-          <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-2">
-            {data.rooms && data.rooms.map((room) => {
-              const rStatus = getRoomStatus(room);
-              const activeBookings = getRoomBookings(room.id);
-              
-              // Map room background and border colors
-              let borderClass = 'border-emerald-500/30 hover:border-emerald-500';
-              let statusText = 'متاح بالكامل';
-              let statusColor = 'text-zinc-500';
+          {/* Actual grid list of room cards — fixed to exactly 4 per row via MUI Grid */}
+          <Box sx={{ p: { xs: 2, sm: 3, lg: 4 } }}>
+            <Grid container spacing={2.5}>
+              {data.rooms && data.rooms.map((room) => {
+                const rStatus = getRoomStatus(room);
+                const activeBookings = getRoomBookings(room.id);
 
-              if (rStatus === 'occupied') {
-                borderClass = 'border-rose-500/30 hover:border-rose-500 border-r-4 border-r-rose-500';
-                statusText = 'مشغولة بالكامل';
-                statusColor = 'text-rose-400';
-              } else if (rStatus === 'partial') {
-                borderClass = 'border-orange-500/30 hover:border-orange-500 border-r-4 border-r-orange-500';
-                statusText = `${activeBookings.length}/${room.capacity} أسِرة مشغولة`;
-                statusColor = 'text-orange-400';
-              } else if (rStatus === 'reserved') {
-                borderClass = 'border-yellow-500/30 hover:border-yellow-500';
-                statusText = 'محجوزة مسبقاً';
-                statusColor = 'text-yellow-400';
-              }
+                // Map room accent colors per status for stronger contrast
+                let accent = '#10b981'; // emerald — available
+                let statusText = 'متاح بالكامل';
 
-              const isSelected = selectedRoom?.id === room.id;
+                if (rStatus === 'occupied') {
+                  accent = '#f43f5e'; // rose
+                  statusText = 'مشغولة بالكامل';
+                } else if (rStatus === 'partial') {
+                  accent = '#f97316'; // orange
+                  statusText = `${activeBookings.length}/${room.capacity} أسِرة مشغولة`;
+                } else if (rStatus === 'reserved') {
+                  accent = '#eab308'; // yellow
+                  statusText = 'محجوزة مسبقاً';
+                }
 
-              return (
-                <div 
-                  key={room.id}
-                  id={`room-card-${room.id}`}
-                  onClick={() => setSelectedRoom(room)}
-                  className={`bg-[var(--surface)] border rounded p-2.5 flex flex-col justify-between cursor-pointer transition-all ${borderClass} ${isSelected ? 'ring-2 ring-indigo-500 border-transparent bg-[var(--surface-raised)]' : 'hover:bg-[var(--surface)]'}`}
-                >
-                  <div className="flex justify-between items-start">
-                    <span className="text-base font-black font-mono leading-none tracking-tight text-[var(--text-strong)]">{room.id}</span>
-                    <span className="text-[8px] px-1.5 py-0.5 bg-[var(--surface-raised)] text-[var(--text-faint)] rounded font-bold uppercase">
-                      {room.type === 'single' ? 'فردي' : room.type === 'double' ? 'مزدوجـة' : room.type === 'triple' ? 'ثلاثية' : 'جناح'}
-                    </span>
-                  </div>
+                const isSelected = selectedRoom?.id === room.id;
+                const typeLabel = room.type === 'single' ? 'فردي' : room.type === 'double' ? 'مزدوجـة' : room.type === 'triple' ? 'ثلاثية' : 'جناح';
 
-                  <div className="mt-4">
-                    <div className={`text-[9px] font-bold ${statusColor} truncate`}>{statusText}</div>
-                    
-                    {/* Tiny guest names on card */}
-                    {activeBookings.length > 0 && (
-                      <div className="mt-1 text-[8px] text-zinc-500 font-normal truncate">
-                        {activeBookings.map(b => b.guest.fullName.split(' ')[0]).join(' / ')}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                return (
+                  <Grid key={room.id} size={3}>
+                    <Card
+                      id={`room-card-${room.id}`}
+                      elevation={isSelected ? 8 : 1}
+                      sx={{
+                        aspectRatio: '1 / 1',
+                        bgcolor: isSelected ? 'var(--surface-raised)' : 'var(--surface)',
+                        border: '2px solid',
+                        borderColor: isSelected ? 'primary.main' : `${accent}66`,
+                        borderInlineEndWidth: rStatus === 'occupied' || rStatus === 'partial' ? 6 : 2,
+                        backgroundImage: `linear-gradient(${accent}11, ${accent}00)`,
+                        transition: 'all .15s ease',
+                        '&:hover': { borderColor: isSelected ? 'primary.main' : accent, transform: 'translateY(-2px)' },
+                      }}
+                    >
+                      <CardActionArea onClick={() => setSelectedRoom(room)} sx={{ height: '100%', p: 2 }}>
+                        <CardContent sx={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', p: 0 }}>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                            <Typography sx={{ fontWeight: 900, fontFamily: 'monospace', fontSize: '1.75rem', lineHeight: 1, color: 'var(--text-strong)' }}>
+                              {room.id}
+                            </Typography>
+                            <Chip
+                              label={typeLabel}
+                              size="small"
+                              sx={{ fontWeight: 700, fontSize: '0.7rem', bgcolor: 'var(--surface-raised)', color: 'var(--text-faint)', border: '1px solid var(--border-soft)' }}
+                            />
+                          </Box>
+
+                          <Box sx={{ mt: 2 }}>
+                            <Typography sx={{ fontSize: '0.8rem', fontWeight: 800, color: accent }} noWrap>
+                              {statusText}
+                            </Typography>
+                            {activeBookings.length > 0 && (
+                              <Typography sx={{ fontSize: '0.7rem', mt: 0.5, color: 'var(--text-faint)' }} noWrap>
+                                {activeBookings.map(b => b.guest.fullName.split(' ')[0]).join(' / ')}
+                              </Typography>
+                            )}
+                          </Box>
+                        </CardContent>
+                      </CardActionArea>
+                    </Card>
+                  </Grid>
+                );
+              })}
+            </Grid>
+          </Box>
         </section>
 
         {/* Right Side: Selected Room Details, Dynamic Occupants & Reservation panel */}
-        <aside className="w-96 bg-[var(--surface-sunken)] border-r border-[var(--border-subtle)] flex flex-col shadow-2xl overflow-y-auto">
+        <aside className="w-80 lg:w-96 xl:w-[26rem] bg-[var(--surface-sunken)] border-r border-[var(--border-subtle)] flex flex-col shadow-2xl overflow-y-auto">
           {selectedRoom ? (
             <div className="flex flex-col h-full">
               
@@ -1596,5 +1621,7 @@ export default function App() {
       </footer>
 
     </div>
+    </ThemeProvider>
+    </CacheProvider>
   );
 }

@@ -3,10 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Room, Booking, RoomType } from '../../src/types';
+import { Room, RoomType } from '../../src/types';
 import { getAllRooms, insertRoom } from '../models/room.model';
-import { insertBooking } from '../models/booking.model';
-import { insertInvoice } from '../models/invoice.model';
 import { insertShift } from '../models/shift.model';
 import { insertWithdrawal } from '../models/withdrawal.model';
 import { getDb } from './connection';
@@ -84,129 +82,6 @@ function seedDemoData() {
   });
   insertMany(rooms);
 
-  const demoBookings: Booking[] = [
-    {
-      id: "B-101",
-      roomId: 711,
-      bookingType: 'shared_bed',
-      bedIndex: 0,
-      guest: {
-        id: "29905151234567",
-        fullName: "محمود أحمد حسن السيد",
-        nationalId: "29905151234567",
-        phone: "01012345678",
-        dob: "1999-05-15",
-        gender: "male",
-        nationality: "مصري",
-        profession: "مهندس برمجيات",
-        governorate: "القاهرة",
-        address: "مدينة نصر، القاهرة"
-      },
-      checkInDate: "2026-06-12",
-      checkOutDate: "2026-06-18",
-      rateType: "daily",
-      rateValue: 320,
-      totalAmount: 1920,
-      status: "checked_in",
-      createdAt: "2026-06-12T14:30:00Z",
-      cancelledAt: null
-    },
-    {
-      id: "B-102",
-      roomId: 702,
-      bookingType: 'full_room',
-      bedIndex: null,
-      guest: {
-        id: "28508209876543",
-        fullName: "منى عبد الرحمن السيد على",
-        nationalId: "28508209876543",
-        phone: "01287654321",
-        dob: "1985-08-20",
-        gender: "female",
-        nationality: "مصرية",
-        profession: "طبيبة أطفال",
-        governorate: "الإسكندرية",
-        address: "سموحة، الإسكندرية"
-      },
-      checkInDate: "2026-06-14",
-      checkOutDate: "2026-06-16",
-      rateType: "corporate",
-      rateValue: 300,
-      totalAmount: 600,
-      status: "checked_in",
-      createdAt: "2026-06-14T15:10:00Z",
-      cancelledAt: null
-    },
-    {
-      id: "B-103",
-      roomId: 745,
-      bookingType: 'full_room',
-      bedIndex: null,
-      guest: {
-        id: "29402101212121",
-        fullName: "خالد محمد عبد الله الزهراني",
-        nationalId: "29402101212121",
-        phone: "01123234545",
-        dob: "1994-02-10",
-        gender: "male",
-        nationality: "سعودي",
-        profession: "مستشار أعمال",
-        governorate: "خارج مصر",
-        address: "الرياض، المملكة العربية السعودية"
-      },
-      checkInDate: "2026-06-10",
-      checkOutDate: "2026-06-20",
-      rateType: "custom_room",
-      rateValue: 1300,
-      totalAmount: 13000,
-      status: "checked_in",
-      createdAt: "2026-06-10T12:00:00Z",
-      cancelledAt: null
-    },
-    {
-      id: "B-104",
-      roomId: 708,
-      bookingType: 'full_room',
-      bedIndex: null,
-      guest: {
-        id: "30104251678234",
-        fullName: "عمر شريف عبد اللطيف خليل",
-        nationalId: "30104251678234",
-        phone: "01099887766",
-        dob: "2001-04-25",
-        gender: "male",
-        nationality: "مصري",
-        profession: "طالب جامعي",
-        governorate: "الجيزة",
-        address: "الدقي، الجيزة"
-      },
-      checkInDate: "2026-06-16",
-      checkOutDate: "2026-06-19",
-      rateType: "daily",
-      rateValue: 350,
-      totalAmount: 1050,
-      status: "reserved",
-      createdAt: "2026-06-14T18:00:00Z",
-      cancelledAt: null
-    }
-  ];
-  for (const booking of demoBookings) insertBooking(booking);
-
-  insertInvoice({
-    id: "INV-500",
-    bookingId: "B-99",
-    guestName: "أحمد ياسين زكريا",
-    nationalId: "29011120198765",
-    roomId: 703,
-    bookingType: "full_room",
-    bedIndex: null,
-    checkInDate: "2026-06-12",
-    checkOutDate: "2026-06-14",
-    paymentMethod: "instapay",
-    amount: 700,
-    createdAt: "2026-06-14T11:30:00Z"
-  });
-
   insertShift({
     id: "SHIFT-2026-06-15",
     startTime: "2026-06-15T08:00:00Z",
@@ -229,8 +104,9 @@ function seedDemoData() {
   });
 }
 
-// Populates demo rooms/bookings/invoices/shift/withdrawal data the first time
-// the database is created (detected by an empty rooms table).
+// Populates the room inventory and an initial open shift the first time
+// the database is created (detected by an empty rooms table). Bookings/invoices
+// are intentionally not seeded — those are created by actual hotel usage.
 export function seedIfEmpty() {
   if (getAllRooms().length === 0) {
     seedDemoData();
