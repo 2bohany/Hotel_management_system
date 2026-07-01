@@ -41,6 +41,7 @@ export default function WithdrawalModal({ amount, onAmountChange, reason, onReas
             <label className="text-[11px] text-[var(--text-faint)] block mb-1">سبب صرف واستخدام العهدة المالية:</label>
             <textarea
               required
+              dir="auto"
               value={reason}
               onChange={(e) => onReasonChange(e.target.value)}
               className="w-full bg-[var(--surface-alt)] border border-[var(--border)] rounded px-3 py-2 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 h-20"

@@ -1512,6 +1512,7 @@ export default function App() {
                     <input
                       type="text"
                       required
+                      dir="auto"
                       placeholder="الاسم الرباعي الكامل للنزيل..."
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
@@ -1541,6 +1542,8 @@ export default function App() {
                       <input
                         type="text"
                         required
+                        dir="ltr"
+                        inputMode="numeric"
                         maxLength={14}
                         placeholder="الرقم القومي (14 رقم البطاقة)"
                         value={guestNationalId}
@@ -1567,8 +1570,10 @@ export default function App() {
                     </div>
                     <div>
                       <input
-                        type="tel"
+                        type="text"
                         required
+                        dir="ltr"
+                        inputMode="tel"
                         placeholder="رقم الهاتف الخلوي"
                         value={guestPhone}
                         onChange={(e) => setGuestPhone(toWesternDigits(e.target.value))}
@@ -1601,16 +1606,18 @@ export default function App() {
                   </div>
 
                   <div className="grid grid-cols-3 gap-1">
-                    <input 
-                      type="text" 
-                      placeholder="الجنسية" 
+                    <input
+                      type="text"
+                      dir="auto"
+                      placeholder="الجنسية"
                       value={guestNationality}
                       onChange={(e) => setGuestNationality(e.target.value)}
                       className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-[11px] focus:outline-none text-[var(--text-strong)] focus:border-indigo-500"
                     />
-                    <input 
-                      type="text" 
-                      placeholder="المهنة لو وجدت" 
+                    <input
+                      type="text"
+                      dir="auto"
+                      placeholder="المهنة لو وجدت"
                       value={guestProfession}
                       onChange={(e) => setGuestProfession(e.target.value)}
                       className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2 py-1 text-[11px] focus:outline-none text-[var(--text-strong)] focus:border-indigo-500"
@@ -1652,9 +1659,10 @@ export default function App() {
                   </div>
 
                   <div>
-                    <input 
-                      type="text" 
-                      placeholder="عنوان المراسلات التفصيلي للنزيل..." 
+                    <input
+                      type="text"
+                      dir="auto"
+                      placeholder="عنوان المراسلات التفصيلي للنزيل..."
                       value={guestAddress}
                       onChange={(e) => setGuestAddress(e.target.value)}
                       className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"

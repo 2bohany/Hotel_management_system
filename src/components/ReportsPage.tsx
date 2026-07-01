@@ -161,18 +161,151 @@ export default function ReportsPage({
   };
 
   const handleExportPDF = async () => {
-    if (!exportRef.current) return;
+    if (!data) return;
 
-    // Scrollable boxes (the invoice list, and the page itself) clip their content
-    // to the visible scroll area — expand them so the capture includes everything.
-    const panel = exportRef.current.closest('.overflow-y-auto') as HTMLElement | null;
-    const innerScrollers: HTMLElement[] = Array.from(exportRef.current.querySelectorAll('.overflow-y-auto'));
-    const affected: HTMLElement[] = panel ? [panel, ...innerScrollers] : innerScrollers;
-    const originalStyles = affected.map(el => ({ el, maxHeight: el.style.maxHeight, overflow: el.style.overflow }));
-    affected.forEach(el => { el.style.maxHeight = 'none'; el.style.overflow = 'visible'; });
+    const periodText = mode === 'daily' ? `تقرير يومي — ${date}` : `تقرير شهري — ${month}`;
+    const lostRev = data.cancelledBookings.reduce((s, b) => s + b.totalAmount, 0);
+
+    const tableStyle = 'width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:28px;';
+    const thStyle = (bg: string, color: string, border: string) =>
+      `padding:11px 13px;text-align:right;font-weight:700;border:1px solid ${border};background:${bg};color:${color};`;
+    const tdStyle = (border: string, extra = '') =>
+      `padding:11px 13px;border:1px solid ${border};${extra}`;
+
+    const invoicesHtml = showIncome && data.invoices.length > 0 ? `
+      <div style="margin-bottom:28px;">
+        <div style="background:#065f46;color:#fff;padding:11px 16px;border-radius:6px 6px 0 0;font-weight:700;font-size:13px;">
+          تفاصيل الفواتير — ${data.invoices.length} فاتورة
+        </div>
+        <table style="${tableStyle}margin-bottom:0;">
+          <thead><tr>
+            <th style="${thStyle('#d1fae5','#065f46','#a7f3d0')}">م</th>
+            <th style="${thStyle('#d1fae5','#065f46','#a7f3d0')}">رقم الفاتورة</th>
+            <th style="${thStyle('#d1fae5','#065f46','#a7f3d0')}">النزيل</th>
+            <th style="${thStyle('#d1fae5','#065f46','#a7f3d0')}">الغرفة</th>
+            <th style="${thStyle('#d1fae5','#065f46','#a7f3d0')}">طريقة السداد</th>
+            <th style="${thStyle('#d1fae5','#065f46','#a7f3d0')}">التاريخ والوقت</th>
+            <th style="${thStyle('#d1fae5','#065f46','#a7f3d0')}text-align:left;">المبلغ</th>
+          </tr></thead>
+          <tbody>
+            ${data.invoices.map((inv, i) => `
+              <tr style="background:${i % 2 === 0 ? '#fff' : '#f0fdf4'};">
+                <td style="${tdStyle('#d1fae5')}color:#9ca3af;">${i + 1}</td>
+                <td style="${tdStyle('#d1fae5')}font-family:monospace;font-size:10px;color:#6b7280;">${inv.id}</td>
+                <td style="${tdStyle('#d1fae5')}font-weight:700;">${inv.guestName}</td>
+                <td style="${tdStyle('#d1fae5')}color:#6b7280;">${inv.roomId}</td>
+                <td style="${tdStyle('#d1fae5')}color:#6b7280;">${paymentMethodLabel(inv.paymentMethod)}</td>
+                <td style="${tdStyle('#d1fae5')}font-family:monospace;font-size:10px;color:#6b7280;">${new Date(inv.createdAt).toLocaleString('ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                <td style="${tdStyle('#d1fae5')}font-weight:900;font-family:monospace;color:#16a34a;text-align:left;">${inv.amount.toLocaleString('ar-EG')} ج.م</td>
+              </tr>`).join('')}
+            <tr style="background:#d1fae5;font-weight:900;">
+              <td colspan="6" style="${tdStyle('#a7f3d0')}color:#065f46;">الإجمالي الكلي</td>
+              <td style="${tdStyle('#a7f3d0')}font-family:monospace;color:#065f46;text-align:left;">${data.totalRevenue.toLocaleString('ar-EG')} ج.م</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>` : '';
+
+    const withdrawalsHtml = showExpense && data.withdrawals.length > 0 ? `
+      <div style="margin-bottom:28px;">
+        <div style="background:#9f1239;color:#fff;padding:11px 16px;border-radius:6px 6px 0 0;font-weight:700;font-size:13px;">
+          المسحوبات والمصروفات — ${data.withdrawals.length} عملية
+        </div>
+        <table style="${tableStyle}margin-bottom:0;">
+          <thead><tr>
+            <th style="${thStyle('#ffe4e6','#9f1239','#fecdd3')}">م</th>
+            <th style="${thStyle('#ffe4e6','#9f1239','#fecdd3')}">السبب / البيان</th>
+            <th style="${thStyle('#ffe4e6','#9f1239','#fecdd3')}">التاريخ والوقت</th>
+            <th style="${thStyle('#ffe4e6','#9f1239','#fecdd3')}text-align:left;">المبلغ</th>
+          </tr></thead>
+          <tbody>
+            ${data.withdrawals.map((w, i) => `
+              <tr style="background:${i % 2 === 0 ? '#fff' : '#fff1f2'};">
+                <td style="${tdStyle('#fecdd3')}color:#9ca3af;">${i + 1}</td>
+                <td style="${tdStyle('#fecdd3')}font-weight:700;">${w.reason || 'مصروف نقدي'}</td>
+                <td style="${tdStyle('#fecdd3')}font-family:monospace;font-size:10px;color:#6b7280;">${new Date(w.createdAt).toLocaleString('ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                <td style="${tdStyle('#fecdd3')}font-weight:900;font-family:monospace;color:#dc2626;text-align:left;">−${w.amount.toLocaleString('ar-EG')} ج.م</td>
+              </tr>`).join('')}
+            <tr style="background:#ffe4e6;font-weight:900;">
+              <td colspan="3" style="${tdStyle('#fecdd3')}color:#9f1239;">الإجمالي الكلي</td>
+              <td style="${tdStyle('#fecdd3')}font-family:monospace;color:#9f1239;text-align:left;">${data.totalWithdrawals.toLocaleString('ar-EG')} ج.م</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>` : '';
+
+    const cancelledHtml = showCancelled && data.cancelledBookings.length > 0 ? `
+      <div style="margin-bottom:28px;">
+        <div style="background:#92400e;color:#fff;padding:11px 16px;border-radius:6px 6px 0 0;font-weight:700;font-size:13px;">
+          الحجوزات الملغاة — ${data.cancelledBookings.length} حجز
+        </div>
+        <table style="${tableStyle}margin-bottom:0;">
+          <thead><tr>
+            <th style="${thStyle('#fef3c7','#92400e','#fde68a')}">م</th>
+            <th style="${thStyle('#fef3c7','#92400e','#fde68a')}">رقم الحجز</th>
+            <th style="${thStyle('#fef3c7','#92400e','#fde68a')}">النزيل</th>
+            <th style="${thStyle('#fef3c7','#92400e','#fde68a')}">الغرفة</th>
+            <th style="${thStyle('#fef3c7','#92400e','#fde68a')}">الفترة المخططة</th>
+            <th style="${thStyle('#fef3c7','#92400e','#fde68a')}text-align:left;">القيمة المتوقعة</th>
+          </tr></thead>
+          <tbody>
+            ${data.cancelledBookings.map((b, i) => `
+              <tr style="background:${i % 2 === 0 ? '#fff' : '#fffbeb'};">
+                <td style="${tdStyle('#fde68a')}color:#9ca3af;">${i + 1}</td>
+                <td style="${tdStyle('#fde68a')}font-family:monospace;font-size:10px;color:#6b7280;">${b.id}</td>
+                <td style="${tdStyle('#fde68a')}font-weight:700;">${b.guest.fullName}</td>
+                <td style="${tdStyle('#fde68a')}color:#6b7280;">${b.roomId}</td>
+                <td style="${tdStyle('#fde68a')}font-family:monospace;font-size:10px;">${b.checkInDate} → ${b.checkOutDate}</td>
+                <td style="${tdStyle('#fde68a')}font-weight:900;font-family:monospace;color:#d97706;text-align:left;">${b.totalAmount.toLocaleString('ar-EG')} ج.م</td>
+              </tr>`).join('')}
+            <tr style="background:#fef3c7;font-weight:900;">
+              <td colspan="5" style="${tdStyle('#fde68a')}color:#92400e;">إجمالي القيمة الضائعة</td>
+              <td style="${tdStyle('#fde68a')}font-family:monospace;color:#92400e;text-align:left;">${lostRev.toLocaleString('ar-EG')} ج.م</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>` : '';
+
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = `position:fixed;left:-9999px;top:0;width:794px;background:#fff;
+      font-family:'Segoe UI',Arial,sans-serif;direction:rtl;padding:36px;box-sizing:border-box;color:#111;`;
+    wrapper.innerHTML = `
+      <div style="border-bottom:3px solid #4f46e5;padding-bottom:14px;margin-bottom:22px;">
+        <div style="font-size:22px;font-weight:900;color:#4f46e5;">نزيل HMS — التقارير المالية</div>
+        <div style="font-size:13px;color:#6b7280;margin-top:5px;">${periodText}</div>
+        <div style="font-size:10.5px;color:#9ca3af;margin-top:3px;">تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}</div>
+      </div>
+      <div style="display:flex;gap:12px;margin-bottom:28px;">
+        <div style="flex:1;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:13px;">
+          <div style="font-size:10px;color:#6b7280;margin-bottom:4px;">إجمالي المحصّل</div>
+          <div style="font-size:17px;font-weight:900;color:#16a34a;">${data.totalRevenue.toLocaleString('ar-EG')} ج.م</div>
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">${data.invoices.length} فاتورة</div>
+        </div>
+        <div style="flex:1;background:#fff1f2;border:1px solid #fca5a5;border-radius:8px;padding:13px;">
+          <div style="font-size:10px;color:#6b7280;margin-bottom:4px;">المسحوبات</div>
+          <div style="font-size:17px;font-weight:900;color:#dc2626;">${data.totalWithdrawals.toLocaleString('ar-EG')} ج.م</div>
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">${data.withdrawals.length} عملية</div>
+        </div>
+        <div style="flex:1;background:#f0f9ff;border:1px solid #7dd3fc;border-radius:8px;padding:13px;">
+          <div style="font-size:10px;color:#6b7280;margin-bottom:4px;">صافي النقدية</div>
+          <div style="font-size:17px;font-weight:900;color:${data.netCash >= 0 ? '#16a34a' : '#dc2626'};">${data.netCash.toLocaleString('ar-EG')} ج.م</div>
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">المحصّل − المصروفات</div>
+        </div>
+        <div style="flex:1;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:13px;">
+          <div style="font-size:10px;color:#6b7280;margin-bottom:4px;">الحجوزات الملغاة</div>
+          <div style="font-size:17px;font-weight:900;color:#d97706;">${data.cancelledCount}</div>
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">حجز ملغي</div>
+        </div>
+      </div>
+      ${invoicesHtml}${withdrawalsHtml}${cancelledHtml}
+      <div style="border-top:1px solid #e5e7eb;padding-top:10px;text-align:center;font-size:10px;color:#9ca3af;">
+        نظام إدارة الفندق — نزيل HMS
+      </div>`;
+
+    document.body.appendChild(wrapper);
 
     try {
-      const canvas = await html2canvas(exportRef.current, { scale: 2, backgroundColor: '#ffffff' });
+      const canvas = await html2canvas(wrapper, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
       const imgData = canvas.toDataURL('image/png');
 
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: 'a4' });
@@ -198,10 +331,7 @@ export default function ReportsPage({
       console.error('PDF export failed:', err);
       alert('تعذر تصدير التقرير كملف PDF. يرجى المحاولة مرة أخرى.');
     } finally {
-      originalStyles.forEach(({ el, maxHeight, overflow }) => {
-        el.style.maxHeight = maxHeight;
-        el.style.overflow = overflow;
-      });
+      document.body.removeChild(wrapper);
     }
   };
 

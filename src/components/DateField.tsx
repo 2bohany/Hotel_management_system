@@ -6,9 +6,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Calendar } from 'lucide-react';
 
+// Converts Arabic-Indic (٠-٩) and Persian (۰-۹) digits to ASCII digits
+const toWesternDigits = (s: string) =>
+  s.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+   .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+
 // Strips everything but digits and auto-inserts the DD/MM/YYYY slashes as the user types
 const formatAsDisplay = (raw: string) => {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  const digits = toWesternDigits(raw).replace(/\D/g, '').slice(0, 8);
   const day = digits.slice(0, 2);
   const month = digits.slice(2, 4);
   const year = digits.slice(4, 8);

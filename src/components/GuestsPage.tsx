@@ -88,6 +88,7 @@ export default function GuestsPage({ guests, bookings, loading, onRefresh, onSav
             <Search className="absolute right-3 w-4 h-4 text-zinc-500 pointer-events-none" />
             <input
               type="text"
+              dir="auto"
               placeholder="ابحث بالاسم، الرقم القومي، أو رقم الهاتف..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -191,6 +192,7 @@ export default function GuestsPage({ guests, bookings, loading, onRefresh, onSav
                 <input
                   type="text"
                   required
+                  dir="auto"
                   value={editing.fullName}
                   onChange={(e) => set({ fullName: e.target.value })}
                   className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"
@@ -201,7 +203,9 @@ export default function GuestsPage({ guests, bookings, loading, onRefresh, onSav
                 <div>
                   <label className="text-[10px] text-zinc-500 font-bold block mb-1 flex items-center gap-1"><Phone className="w-3 h-3" /> رقم الهاتف</label>
                   <input
-                    type="tel"
+                    type="text"
+                    dir="ltr"
+                    inputMode="tel"
                     value={editing.phone}
                     onChange={(e) => set({ phone: e.target.value })}
                     className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500 font-mono"
@@ -229,6 +233,7 @@ export default function GuestsPage({ guests, bookings, loading, onRefresh, onSav
                   <label className="text-[10px] text-zinc-500 font-bold block mb-1">الجنسية</label>
                   <input
                     type="text"
+                    dir="auto"
                     value={editing.nationality}
                     onChange={(e) => set({ nationality: e.target.value })}
                     className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"
@@ -241,6 +246,7 @@ export default function GuestsPage({ guests, bookings, loading, onRefresh, onSav
                   <label className="text-[10px] text-zinc-500 font-bold block mb-1 flex items-center gap-1"><Briefcase className="w-3 h-3" /> المهنة</label>
                   <input
                     type="text"
+                    dir="auto"
                     value={editing.profession}
                     onChange={(e) => set({ profession: e.target.value })}
                     className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"
@@ -265,6 +271,7 @@ export default function GuestsPage({ guests, bookings, loading, onRefresh, onSav
                 <label className="text-[10px] text-zinc-500 font-bold block mb-1">عنوان المراسلات التفصيلي</label>
                 <input
                   type="text"
+                  dir="auto"
                   value={editing.address}
                   onChange={(e) => set({ address: e.target.value })}
                   className="w-full bg-[var(--surface-alt)] border border-[var(--border-soft)] rounded px-2.5 py-1.5 text-xs text-[var(--text-strong)] focus:outline-none focus:border-indigo-500"
