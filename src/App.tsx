@@ -868,7 +868,7 @@ export default function App() {
         {/* Professional navigation sidebar (right side in RTL) */}
         <aside className="w-16 lg:w-60 shrink-0 bg-[var(--surface)] border-l border-[var(--border-subtle)] flex flex-col z-20">
           <div className="hidden lg:block px-4 pt-4 pb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">القائمة الرئيسية</span>
+            <span className="text-xs font-black uppercase tracking-widest text-zinc-500">القائمة الرئيسية</span>
           </div>
           <nav className="flex-1 p-2 lg:p-3 space-y-1.5">
             {([
@@ -889,8 +889,8 @@ export default function App() {
                   {active && <span className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-7 bg-white/90 rounded-l hidden lg:block"></span>}
                   <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-white' : 'text-indigo-400'}`} />
                   <div className="hidden lg:block text-right min-w-0">
-                    <div className="text-xs font-black truncate">{item.label}</div>
-                    <div className={`text-[10px] truncate ${active ? 'text-indigo-200' : 'text-zinc-500'}`}>{item.desc}</div>
+                    <div className="text-sm font-black truncate">{item.label}</div>
+                    <div className={`text-xs truncate ${active ? 'text-indigo-200' : 'text-zinc-500'}`}>{item.desc}</div>
                   </div>
                 </button>
               );
@@ -905,8 +905,8 @@ export default function App() {
               {currentPage === 'reports' && <span className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-7 bg-white/90 rounded-l hidden lg:block"></span>}
               <BarChart3 className={`w-5 h-5 shrink-0 ${currentPage === 'reports' ? 'text-white' : 'text-indigo-400'}`} />
               <div className="hidden lg:block text-right min-w-0">
-                <div className="text-xs font-black truncate">التقارير</div>
-                <div className={`text-[10px] truncate ${currentPage === 'reports' ? 'text-indigo-200' : 'text-zinc-500'}`}>تقارير الإيرادات والإشغال</div>
+                <div className="text-sm font-black truncate">التقارير</div>
+                <div className={`text-xs truncate ${currentPage === 'reports' ? 'text-indigo-200' : 'text-zinc-500'}`}>تقارير الإيرادات والإشغال</div>
               </div>
             </button>
           </nav>
@@ -916,8 +916,8 @@ export default function App() {
             <div className="flex items-center gap-2.5 px-2 lg:px-3 py-2.5 rounded-lg bg-[var(--surface-sunken)] border border-[var(--border-soft)]">
               <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${activeShift ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`}></span>
               <div className="hidden lg:block min-w-0">
-                <div className="text-[10px] text-zinc-500 leading-tight">حالة الوردية</div>
-                <div className={`text-xs font-black truncate ${activeShift ? 'text-emerald-400' : 'text-rose-400'}`}>
+                <div className="text-xs text-zinc-500 leading-tight">حالة الوردية</div>
+                <div className={`text-sm font-black truncate ${activeShift ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {activeShift ? 'مفتوحة الآن' : 'مغلقة'}
                 </div>
               </div>
